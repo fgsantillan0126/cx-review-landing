@@ -21,7 +21,7 @@ export async function serveClientEvidence(request,env,db,clientId){
  if(!env.CX_CLIENT_PUBLISH_TOKEN||env.CX_CLIENT_PUBLISH_TOKEN.length<32)return reply('Los adjuntos no están disponibles en este momento.',503);
  const url=new URL('/api',auditOrigin);url.search=new URLSearchParams({action:'clientEvidence',id:f.evidence_id,reference:f.reference,controlId:f.control_id}).toString();
  let response;
- try{response=await fetch(url,{headers:{authorization:'Bearer '+env.CX_CLIENT_PUBLISH_TOKEN,'x-cx-evidence-grant':f.source_grant},redirect:'error',signal:AbortSignal.timeout(15000)});}catch{return reply('No se pudo abrir el adjunto. Intentá nuevamente.',502);}
+ try{response=await fetch(url,{headers:{authorization:'Bearer '+env.CX_CLIENT_PUBLISH_TOKEN,'x-cx-evidence-grant':f.source_grant},redirect:'manual',signal:AbortSignal.timeout(15000)});}catch{return reply('No se pudo abrir el adjunto. Intentá nuevamente.',502);}
  if(!response.ok)return reply('El adjunto ya no está disponible.',response.status===404?404:502);
  if(response.headers.get('content-type')!==f.mime_type||Number(response.headers.get('content-length'))!==f.size_bytes)return reply('El adjunto no coincide con el archivo autorizado.',502);
  return new Response(response.body,{headers:{...headers,'content-type':f.mime_type,'content-length':String(f.size_bytes),'content-disposition':`inline; filename*=UTF-8''${encodeURIComponent(f.original_name)}`,'content-security-policy':"sandbox; default-src 'none'; frame-ancestors 'self'"}});
