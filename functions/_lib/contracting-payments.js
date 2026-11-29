@@ -9,7 +9,7 @@ export async function recordVerifiedPayment(env,id,expectedOrderId){
  const order=await db.prepare('SELECT * FROM web_contract_requests WHERE id=?').bind(String(payment.external_reference||'')).first();
  if(!order)return {ok:true,unmatched:true};
  if((expectedOrderId&&order.id!==expectedOrderId)||String(payment.id)!==id||payment.currency_id!=='ARS'||!Number.isFinite(payment.transaction_amount)||Math.round(payment.transaction_amount*100)!==order.initial_minor)return {error:'El pago no coincide con la solicitud.',status:409};
- if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false&&!await verifiedTestParties(env,payment))return {error:'El entorno de desarrollo solo acepta pagos de prueba con ambas cuentas verificadas.',status:409};
+ if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false){const parties=await verifiedTestParties(env,payment);if(!parties.verified)return {error:'El entorno de desarrollo solo acepta pagos de prueba con ambas cuentas verificadas.',status:409,testVerification:parties};}
  if(payment.status!=='approved')return {ok:true,pending:true};
  const net=payment.transaction_details?.net_received_amount;
  if(!Number.isFinite(net)||net<0||net>payment.transaction_amount)return {error:'La liquidación requiere verificación.',status:503};
@@ -22,14 +22,14 @@ export async function recordVerifiedPayment(env,id,expectedOrderId){
 // Never accept the client redirect or the email domain as proof of test mode.
 async function verifiedTestParties(env,payment){
  const buyerId=String(payment.payer?.id||''),sellerId=String(payment.collector_id||'');
- if(!/^\d+$/.test(buyerId)||!/^\d+$/.test(sellerId)||buyerId===sellerId)return false;
+ if(!/^\d+$/.test(buyerId)||!/^\d+$/.test(sellerId)||buyerId===sellerId)return {verified:false,reason:'party_ids',buyerId,sellerId};
  try{
   const seller=await provider(env,'/users/me');
-  if(String(seller.id)!==sellerId||!seller.tags?.includes('test_user'))return false;
+  if(String(seller.id)!==sellerId||!seller.tags?.includes('test_user'))return {verified:false,reason:'seller_not_test',buyerId,sellerId};
   const response=await fetch('https://api.mercadolibre.com/users/'+buyerId,{headers:{authorization:'Bearer '+env.MP_ACCESS_TOKEN},signal:AbortSignal.timeout(8000)});
-  if(!response.ok)return false;const buyer=await response.json();
-  return String(buyer.id)===buyerId&&buyer.tags?.includes('test_user')===true&&buyer.site_id==='MLA'&&seller.site_id==='MLA';
- }catch{return false;}
+  if(!response.ok)return {verified:false,reason:'buyer_lookup',providerStatus:response.status,buyerId,sellerId};const buyer=await response.json();
+  return {verified:String(buyer.id)===buyerId&&buyer.tags?.includes('test_user')===true&&buyer.site_id==='MLA'&&seller.site_id==='MLA',reason:'party_validation',buyerId,sellerId,buyerIsTest:buyer.tags?.includes('test_user')===true,buyerSite:buyer.site_id,sellerSite:seller.site_id};
+ }catch{return {verified:false,reason:'provider_unavailable'};}
 }
 
 // Only called after authenticating the private tracking link for this order.
@@ -43,6 +43,6 @@ export async function reconcileOrderPayment(env,orderId){
   if(matches.length!==1||Number(data.paging?.total||0)>1)return {state:'review',message:'Hay más de un pago para revisar. No vuelvas a pagar.'};
   const id=String(matches[0].id);if(!/^\d{1,30}$/.test(id))return {state:'unavailable'};
   const result=await recordVerifiedPayment(env,id,orderId);
-  return result.error?{state:'review',message:result.error}:{state:'verified'};
+  return result.error?{state:'review',message:result.error,...(result.testVerification?{testVerification:result.testVerification}:{})}:{state:'verified'};
  }catch{return {state:'unavailable',message:'Estamos verificando el pago con Mercado Pago. No vuelvas a pagar.'};}
 }
