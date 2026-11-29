@@ -28,7 +28,11 @@ async function verifiedTestParties(env,payment){
   if(String(seller.id)!==sellerId||!seller.tags?.includes('test_user'))return {verified:false,reason:'seller_not_test',buyerId,sellerId};
   const response=await fetch('https://api.mercadolibre.com/users/'+buyerId,{headers:{authorization:'Bearer '+env.MP_ACCESS_TOKEN},signal:AbortSignal.timeout(8000)});
   if(!response.ok)return {verified:false,reason:'buyer_lookup',providerStatus:response.status,buyerId,sellerId};const buyer=await response.json();
-  return {verified:String(buyer.id)===buyerId&&buyer.tags?.includes('test_user')===true&&buyer.site_id==='MLA'&&seller.site_id==='MLA',reason:'party_validation',buyerId,sellerId,buyerIsTest:buyer.tags?.includes('test_user')===true,buyerSite:buyer.site_id,sellerSite:seller.site_id};
+  // Public user profiles can omit test_user. An operator may explicitly
+  // configure independently confirmed QA buyer IDs in the private environment.
+  const allowedBuyerIds=(env.CX_MP_TEST_BUYER_IDS||'').split(',').map(x=>x.trim()).filter(x=>/^\d+$/.test(x));
+  const buyerIsTest=buyer.tags?.includes('test_user')===true||allowedBuyerIds.includes(buyerId);
+  return {verified:String(buyer.id)===buyerId&&buyerIsTest&&buyer.site_id==='MLA'&&seller.site_id==='MLA',reason:'party_validation',buyerId,sellerId,buyerIsTest,buyerSite:buyer.site_id,sellerSite:seller.site_id};
  }catch{return {verified:false,reason:'provider_unavailable'};}
 }
 
