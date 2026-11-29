@@ -9,12 +9,27 @@ export async function recordVerifiedPayment(env,id,expectedOrderId){
  const order=await db.prepare('SELECT * FROM web_contract_requests WHERE id=?').bind(String(payment.external_reference||'')).first();
  if(!order)return {ok:true,unmatched:true};
  if((expectedOrderId&&order.id!==expectedOrderId)||String(payment.id)!==id||payment.currency_id!=='ARS'||!Number.isFinite(payment.transaction_amount)||Math.round(payment.transaction_amount*100)!==order.initial_minor)return {error:'El pago no coincide con la solicitud.',status:409};
- if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false)return {error:'El entorno de desarrollo solo acepta pagos de prueba.',status:409};
+ if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false&&!await verifiedTestParties(env,payment))return {error:'El entorno de desarrollo solo acepta pagos de prueba con ambas cuentas verificadas.',status:409};
  if(payment.status!=='approved')return {ok:true,pending:true};
  const net=payment.transaction_details?.net_received_amount;
  if(!Number.isFinite(net)||net<0||net>payment.transaction_amount)return {error:'La liquidación requiere verificación.',status:503};
  await db.batch([db.prepare("INSERT INTO web_payment_events(payment_id,request_id,status) VALUES(?,?,'approved') ON CONFLICT(payment_id) DO NOTHING").bind(id,order.id),db.prepare("UPDATE web_contract_requests SET payment_id=?,paid_at=?,gross_minor=?,net_minor=?,status='paid_review' WHERE id=? AND status='awaiting_payment' AND payment_id IS NULL AND EXISTS(SELECT 1 FROM web_payment_events WHERE payment_id=? AND request_id=?)").bind(id,String(payment.date_approved||new Date().toISOString()),order.initial_minor,Math.round(net*100),order.id,id,order.id)]);
  return {ok:true};
+}
+
+// Checkout Pro test-user payments can carry live_mode=true. In that case
+// require independent provider evidence that BOTH parties are test accounts.
+// Never accept the client redirect or the email domain as proof of test mode.
+async function verifiedTestParties(env,payment){
+ const buyerId=String(payment.payer?.id||''),sellerId=String(payment.collector_id||'');
+ if(!/^\d+$/.test(buyerId)||!/^\d+$/.test(sellerId)||buyerId===sellerId)return false;
+ try{
+  const seller=await provider(env,'/users/me');
+  if(String(seller.id)!==sellerId||!seller.tags?.includes('test_user'))return false;
+  const response=await fetch('https://api.mercadolibre.com/users/'+buyerId,{headers:{authorization:'Bearer '+env.MP_ACCESS_TOKEN},signal:AbortSignal.timeout(8000)});
+  if(!response.ok)return false;const buyer=await response.json();
+  return String(buyer.id)===buyerId&&buyer.tags?.includes('test_user')===true&&buyer.site_id==='MLA'&&seller.site_id==='MLA';
+ }catch{return false;}
 }
 
 // Only called after authenticating the private tracking link for this order.
