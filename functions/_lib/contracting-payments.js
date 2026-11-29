@@ -1,0 +1,33 @@
+async function provider(env,path){
+ const response=await fetch('https://api.mercadopago.com'+path,{headers:{authorization:'Bearer '+env.MP_ACCESS_TOKEN},signal:AbortSignal.timeout(8000)});
+ if(!response.ok)throw Error('provider_unavailable');
+ return response.json();
+}
+
+export async function recordVerifiedPayment(env,id,expectedOrderId){
+ const payment=await provider(env,'/v1/payments/'+id),db=env.CXR_COMMERCE_DB;
+ const order=await db.prepare('SELECT * FROM web_contract_requests WHERE id=?').bind(String(payment.external_reference||'')).first();
+ if(!order)return {ok:true,unmatched:true};
+ if((expectedOrderId&&order.id!==expectedOrderId)||String(payment.id)!==id||payment.currency_id!=='ARS'||!Number.isFinite(payment.transaction_amount)||Math.round(payment.transaction_amount*100)!==order.initial_minor)return {error:'El pago no coincide con la solicitud.',status:409};
+ if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false)return {error:'El entorno de desarrollo solo acepta pagos de prueba.',status:409};
+ if(payment.status!=='approved')return {ok:true,pending:true};
+ const net=payment.transaction_details?.net_received_amount;
+ if(!Number.isFinite(net)||net<0||net>payment.transaction_amount)return {error:'La liquidación requiere verificación.',status:503};
+ await db.batch([db.prepare("INSERT INTO web_payment_events(payment_id,request_id,status) VALUES(?,?,'approved') ON CONFLICT(payment_id) DO NOTHING").bind(id,order.id),db.prepare("UPDATE web_contract_requests SET payment_id=?,paid_at=?,gross_minor=?,net_minor=?,status='paid_review' WHERE id=? AND status='awaiting_payment' AND payment_id IS NULL AND EXISTS(SELECT 1 FROM web_payment_events WHERE payment_id=? AND request_id=?)").bind(id,String(payment.date_approved||new Date().toISOString()),order.initial_minor,Math.round(net*100),order.id,id,order.id)]);
+ return {ok:true};
+}
+
+// Only called after authenticating the private tracking link for this order.
+// Search is read-only; the individual payment is fetched and checked again.
+export async function reconcileOrderPayment(env,orderId){
+ if(!env.MP_ACCESS_TOKEN)return {state:'unavailable'};
+ try{
+  const data=await provider(env,'/v1/payments/search?'+new URLSearchParams({external_reference:orderId,status:'approved',sort:'date_created',criteria:'desc',limit:'2'}));
+  const matches=(data.results||[]).filter(p=>String(p.external_reference)===orderId&&p.status==='approved');
+  if(!matches.length)return {state:'pending'};
+  if(matches.length!==1||Number(data.paging?.total||0)>1)return {state:'review',message:'Hay más de un pago para revisar. No vuelvas a pagar.'};
+  const id=String(matches[0].id);if(!/^\d{1,30}$/.test(id))return {state:'unavailable'};
+  const result=await recordVerifiedPayment(env,id,orderId);
+  return result.error?{state:'review',message:result.error}:{state:'verified'};
+ }catch{return {state:'unavailable',message:'Estamos verificando el pago con Mercado Pago. No vuelvas a pagar.'};}
+}

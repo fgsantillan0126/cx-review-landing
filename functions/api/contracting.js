@@ -1,5 +1,6 @@
 import {publicPlans,catalogVersion} from '../_lib/launch-catalog.js';
 import {digest} from './client-area.js';
+import {reconcileOrderPayment} from '../_lib/contracting-payments.js';
 const reply=(data,status=200)=>Response.json(data,{status,headers:{'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow','referrer-policy':'no-referrer'}});
 const val=(v,n)=>typeof v==='string'&&v.trim().length<=n?v.trim():'';
 const testMode=env=>env.CXR_WORKSPACE_MODE!=='production';
@@ -25,7 +26,13 @@ export async function onRequest({request,env}){
    if(!commercial)return reply({error:'Acceso no autorizado.'},401);if(!env.CXR_COMMERCE_DB)return reply({error:'Servicio no configurado.'},503);
    const rows=await env.CXR_COMMERCE_DB.prepare("SELECT id,plan_id,plan_snapshot,request_json,initial_minor,total_minor,payment_id,paid_at,gross_minor,net_minor,status,created_at FROM web_contract_requests WHERE status IN('paid_review','approved','correction') ORDER BY paid_at DESC LIMIT 100").all();return reply({requests:rows.results});
   }
-  if(u.searchParams.get('status')==='1'){if(!/^[a-f0-9]{64}$/.test(service)||!env.CXR_COMMERCE_DB)return reply({error:'Solicitud no disponible.'},404);const row=await env.CXR_COMMERCE_DB.prepare('SELECT id,status,plan_id,initial_minor,total_minor,paid_at FROM web_contract_requests WHERE access_hash=?').bind(await digest(service)).first();return row?reply({request:row}):reply({error:'Solicitud no disponible.'},404);}
+  if(u.searchParams.get('status')==='1'){
+   if(!/^[a-f0-9]{64}$/.test(service)||!env.CXR_COMMERCE_DB)return reply({error:'Solicitud no disponible.'},404);
+   const query=async()=>env.CXR_COMMERCE_DB.prepare('SELECT id,status,plan_id,initial_minor,total_minor,paid_at FROM web_contract_requests WHERE access_hash=?').bind(await digest(service)).first();
+   let row=await query();if(!row)return reply({error:'Solicitud no disponible.'},404);
+   let verification;if(row.status==='awaiting_payment'){verification=await reconcileOrderPayment(env,row.id);row=await query();}
+   return reply({request:row,...(verification?{verification}:{})});
+  }
   return reply({version:catalogVersion,plans:publicPlans,checkoutEnabled:configured(env),testMode:testMode(env),turnstileSiteKey:env.TURNSTILE_SITE_KEY||''});
  }
  if(request.method!=='POST')return reply({error:'Método no permitido.'},405);
