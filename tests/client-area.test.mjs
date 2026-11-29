@@ -12,8 +12,17 @@ assert.equal(hasEightExecutivePages(html.replace('data-page="7"','data-page="6"'
 assert.equal(hasEightExecutivePages(html.replace('</body>','<!-- <section data-page="9"></section> --></body>')),true);
 const prepare={action:'prepare',orderId:'order-a',actor:'supervisor',report,executiveHtml:html};
 assert.equal((await api()).status,401);assert.equal((await api(prepare,env.CX_CLIENT_RELEASE_TOKEN)).status,403);assert.equal((await api(prepare,env.CX_CLIENT_PUBLISH_TOKEN)).status,200);
+const review={action:'reviewSource',orderId:'order-a',reference:'QA-A',actor:'commercial'};
+assert.equal((await api(review,env.CX_CLIENT_PUBLISH_TOKEN)).status,403);
+assert.equal((await api({...review,reference:'OTHER'},env.CX_CLIENT_RELEASE_TOKEN)).status,409);
+const source=await(await api(review,env.CX_CLIENT_RELEASE_TOKEN)).json();
+assert.equal(source.reference,'QA-A');assert.equal(source.scope,80);assert.match(source.sourceDigest,/^[a-f0-9]{64}$/);
+assert.equal(source.points,undefined,'Manager receives only the document identity, not control evidence or report content.');
+assert.equal(await(await api({...review,sourceDigest:source.sourceDigest,format:'html'},env.CX_CLIENT_RELEASE_TOKEN)).text(),html);
+assert.equal((await api({...review,sourceDigest:'0'.repeat(64)},env.CX_CLIENT_RELEASE_TOKEN)).status,409);
 assert.equal((await api(null,'a'.repeat(64))).status,401);
 const grant={action:'release',orderId:'order-a',actor:'commercial',reference:'QA-A',clientId:'client-a',tokenHash:await digest('a'.repeat(64))};
+assert.equal((await api({...grant,sourceDigest:'0'.repeat(64)},env.CX_CLIENT_RELEASE_TOKEN)).status,409);
 assert.equal((await api(grant,env.CX_CLIENT_PUBLISH_TOKEN)).status,403);assert.equal((await api(grant,env.CX_CLIENT_RELEASE_TOKEN)).status,200);
 let a=await (await api(null,'a'.repeat(64))).json();assert.equal(a.reports.length,1);assert.equal(a.reports[0].points.length,80);assert.equal(a.reports[0].points[0].evaluation,'Exact evaluation');
 assert.equal((await api({...grant,clientId:'client-b',tokenHash:await digest('b'.repeat(64))},env.CX_CLIENT_RELEASE_TOKEN)).status,409);assert.equal((await api(null,'b'.repeat(64))).status,401);

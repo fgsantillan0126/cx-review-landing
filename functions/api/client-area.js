@@ -41,6 +41,15 @@ export async function onRequest({request,env}){
  if(!publish&&!release)return reply({error:'Acceso no autorizado.'},401);
  const body=await boundedJson(request);if(!body)return reply({error:'Solicitud inválida o demasiado grande.'},400);
  const orderId=text(body.orderId,80),actor=text(body.actor,100);if(!orderId||!actor)return reply({error:'Falta la referencia de la entrega.'},400);
+ if(body.action==='reviewSource'&&release){
+  const row=await db.prepare('SELECT reference,revision,content_json,executive_html FROM client_reports WHERE order_id=? AND reference=?').bind(orderId,text(body.reference,80)).first();
+  if(!row)return reply({error:'Supervisión debe preparar el informe aprobado en Audit antes de la revisión comercial.'},409);
+  const sourceDigest=await digest(row.content_json+'\n'+row.executive_html);
+  if(body.sourceDigest&&body.sourceDigest!==sourceDigest)return reply({error:'El informe de Supervisión cambió. Actualizá el documento y solicitá nuevamente la aprobación comercial.'},409);
+  if(body.format==='html')return new Response(row.executive_html,{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}});
+  const report=JSON.parse(row.content_json);
+  return reply({source:'audit-client-portal',orderId,reference:row.reference,revision:row.revision,scope:report.scope,score:report.score,sourceDigest});
+ }
  if(body.action==='prepare'&&publish){
   const report=normalizeReport(body.report);if(!report)return reply({error:'El informe no tiene un alcance válido y completo.'},400);
   const html=text(body.executiveHtml,300000);if(!hasEightExecutivePages(html))return reply({error:'El informe ejecutivo debe contener ocho páginas.'},400);
@@ -54,8 +63,13 @@ export async function onRequest({request,env}){
  if(body.action==='release'&&release){
   const clientId=text(body.clientId,80),tokenHash=text(body.tokenHash,64),reference=text(body.reference,80);
   if(!clientId||!reference||!tokenHash||!/^[a-f0-9]{64}$/.test(tokenHash))return reply({error:'Entrega inválida.'},400);
+  let source=null;
+  if(body.sourceDigest){
+   source=await db.prepare('SELECT content_json,executive_html FROM client_reports WHERE order_id=? AND reference=?').bind(orderId,reference).first();
+   if(!source||body.sourceDigest!==await digest(source.content_json+'\n'+source.executive_html))return reply({error:'El informe preparado no coincide con la revisión aprobada por Comercial.'},409);
+  }
   const result=await db.batch([
-   db.prepare("UPDATE client_reports SET client_id=?,released_at=COALESCE(released_at,CURRENT_TIMESTAMP),released_by=? WHERE order_id=? AND reference=? AND (client_id IS NULL OR client_id=?)").bind(clientId,actor,orderId,reference,clientId),
+   db.prepare("UPDATE client_reports SET client_id=?,released_at=COALESCE(released_at,CURRENT_TIMESTAMP),released_by=? WHERE order_id=? AND reference=? AND (client_id IS NULL OR client_id=?) AND (? IS NULL OR (content_json=? AND executive_html=?))").bind(clientId,actor,orderId,reference,clientId,source?1:null,source?.content_json||null,source?.executive_html||null),
    db.prepare("INSERT OR IGNORE INTO client_access(token_hash,client_id,expires_at,created_by) SELECT ?,?,datetime('now','+90 days'),? WHERE changes()=1").bind(tokenHash,clientId,actor),
    db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) SELECT ?,?,'released',? WHERE changes()=1").bind(crypto.randomUUID(),orderId,actor)]);
   return result[0].meta.changes?reply({ok:true}):reply({error:'Audit debe preparar el informe aprobado antes de habilitar la zona del cliente.'},409);
