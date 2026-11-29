@@ -24,5 +24,7 @@ export async function serveClientEvidence(request,env,db,clientId){
  try{response=await fetch(url,{headers:{authorization:'Bearer '+env.CX_CLIENT_PUBLISH_TOKEN,'x-cx-evidence-grant':f.source_grant},redirect:'manual',signal:AbortSignal.timeout(15000)});}catch{return reply('No se pudo abrir el adjunto. Intentá nuevamente.',502);}
  if(!response.ok)return reply('El adjunto ya no está disponible.',response.status===404?404:502);
  if(response.headers.get('content-type')!==f.mime_type||Number(response.headers.get('content-length'))!==f.size_bytes)return reply('El adjunto no coincide con el archivo autorizado.',502);
- return new Response(response.body,{headers:{...headers,'content-type':f.mime_type,'content-length':String(f.size_bytes),'content-disposition':`inline; filename*=UTF-8''${encodeURIComponent(f.original_name)}`,'content-security-policy':"sandbox; default-src 'none'; frame-ancestors 'self'"}});
+ // The source validates R2 size and allows only immutable files of at most 8 MB.
+ const bytes=await response.arrayBuffer();if(bytes.byteLength!==f.size_bytes)return reply('El adjunto no coincide con el archivo autorizado.',502);
+ return new Response(bytes,{headers:{...headers,'content-type':f.mime_type,'content-disposition':`inline; filename*=UTF-8''${encodeURIComponent(f.original_name)}`,'content-security-policy':"sandbox; default-src 'none'; frame-ancestors 'self'"}});
 }
