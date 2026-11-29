@@ -1,15 +1,16 @@
-async function provider(env,path){
- const response=await fetch('https://api.mercadopago.com'+path,{headers:{authorization:'Bearer '+env.MP_ACCESS_TOKEN},signal:AbortSignal.timeout(8000)});
+const timeout=deadline=>AbortSignal.timeout(Math.max(1,Math.min(8000,(deadline||Infinity)-Date.now())));
+async function provider(env,path,deadline){
+ const response=await fetch('https://api.mercadopago.com'+path,{headers:{authorization:'Bearer '+env.MP_ACCESS_TOKEN},signal:timeout(deadline)});
  if(!response.ok)throw Error('provider_unavailable');
  return response.json();
 }
 
-export async function recordVerifiedPayment(env,id,expectedOrderId){
- const payment=await provider(env,'/v1/payments/'+id),db=env.CXR_COMMERCE_DB;
+export async function recordVerifiedPayment(env,id,expectedOrderId,deadline){
+ const payment=await provider(env,'/v1/payments/'+id,deadline),db=env.CXR_COMMERCE_DB;
  const order=await db.prepare('SELECT * FROM web_contract_requests WHERE id=?').bind(String(payment.external_reference||'')).first();
  if(!order)return {ok:true,unmatched:true};
  if((expectedOrderId&&order.id!==expectedOrderId)||String(payment.id)!==id||payment.currency_id!=='ARS'||!Number.isFinite(payment.transaction_amount)||Math.round(payment.transaction_amount*100)!==order.initial_minor)return {error:'El pago no coincide con la solicitud.',status:409};
- if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false){const parties=await verifiedTestParties(env,payment);if(!parties.verified)return {error:'El entorno de desarrollo solo acepta pagos de prueba con ambas cuentas verificadas.',status:409,testVerification:parties};}
+ if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false){const parties=await verifiedTestParties(env,payment,deadline);if(!parties.verified)return {error:'El entorno de desarrollo solo acepta pagos de prueba con ambas cuentas verificadas.',status:parties.reason==='provider_unavailable'?503:409,testVerification:parties};}
  if(payment.status!=='approved')return {ok:true,pending:true};
  const net=payment.transaction_details?.net_received_amount;
  if(!Number.isFinite(net)||net<0||net>payment.transaction_amount)return {error:'La liquidación requiere verificación.',status:503};
@@ -20,13 +21,13 @@ export async function recordVerifiedPayment(env,id,expectedOrderId){
 // Checkout Pro test-user payments can carry live_mode=true. In that case
 // require independent provider evidence that BOTH parties are test accounts.
 // Never accept the client redirect or the email domain as proof of test mode.
-async function verifiedTestParties(env,payment){
+async function verifiedTestParties(env,payment,deadline){
  const buyerId=String(payment.payer?.id||''),sellerId=String(payment.collector_id||'');
  if(!/^\d+$/.test(buyerId)||!/^\d+$/.test(sellerId)||buyerId===sellerId)return {verified:false,reason:'party_ids',buyerId,sellerId};
  try{
-  const seller=await provider(env,'/users/me');
+  const seller=await provider(env,'/users/me',deadline);
   if(String(seller.id)!==sellerId||!seller.tags?.includes('test_user'))return {verified:false,reason:'seller_not_test',buyerId,sellerId};
-  const response=await fetch('https://api.mercadolibre.com/users/'+buyerId,{headers:{authorization:'Bearer '+env.MP_ACCESS_TOKEN},signal:AbortSignal.timeout(8000)});
+  const response=await fetch('https://api.mercadolibre.com/users/'+buyerId,{headers:{authorization:'Bearer '+env.MP_ACCESS_TOKEN},signal:timeout(deadline)});
   if(!response.ok)return {verified:false,reason:'buyer_lookup',providerStatus:response.status,buyerId,sellerId};const buyer=await response.json();
   // Public user profiles can omit test_user. An operator may explicitly
   // configure independently confirmed QA buyer IDs in the private environment.
