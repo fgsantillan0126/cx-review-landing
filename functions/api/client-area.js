@@ -1,3 +1,4 @@
+import {normalizeEvidence,listClientEvidence,serveClientEvidence} from '../_lib/client-evidence.js';
 const headers={'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow, noarchive','referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
 const reply=(data,status=200)=>Response.json(data,{status,headers});
 export const digest=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');
@@ -29,10 +30,12 @@ export async function onRequest({request,env}){
   if(!/^[a-f0-9]{64}$/.test(bearer))return reply({error:'Ingresá con el enlace privado que te compartió tu ejecutivo.'},401);
   const access=await db.prepare("SELECT client_id FROM client_access WHERE token_hash=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now')").bind(await digest(bearer)).first();
   if(!access)return reply({error:'El acceso no está disponible o venció. Pedí un nuevo enlace a tu ejecutivo.'},401);
+  if(new URL(request.url).searchParams.has('evidence'))return serveClientEvidence(request,env,db,access.client_id);
   const document=new URL(request.url).searchParams.get('document');
   if(document){const row=await db.prepare('SELECT executive_html FROM client_reports WHERE reference=? AND client_id=? AND released_at IS NOT NULL').bind(document,access.client_id).first();return row?new Response(row.executive_html,{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}}):reply({error:'Informe no disponible.'},404);}
   const rows=await db.prepare('SELECT content_json,released_at FROM client_reports WHERE client_id=? AND released_at IS NOT NULL ORDER BY released_at DESC,order_id').bind(access.client_id).all();
-  return reply({reports:rows.results.map(r=>({...JSON.parse(r.content_json),releasedAt:r.released_at}))});
+  const evidence=await listClientEvidence(db,access.client_id);
+  return reply({reports:rows.results.map(r=>{const report=JSON.parse(r.content_json);return {...report,releasedAt:r.released_at,points:report.points.map(p=>({...p,evidence:evidence.filter(e=>e.reference===report.reference&&e.control_id===p.id).map(e=>({id:e.evidence_id,name:e.original_name,mimeType:e.mime_type,size:e.size_bytes}))}))};})});
  }
  if(request.method!=='POST')return reply({error:'Método no permitido.'},405);
  if(env.CX_CLIENT_PUBLISH_TOKEN&&env.CX_CLIENT_PUBLISH_TOKEN===env.CX_CLIENT_RELEASE_TOKEN)return reply({error:'Las claves de preparación y entrega deben ser diferentes.'},503);
@@ -41,6 +44,15 @@ export async function onRequest({request,env}){
  if(!publish&&!release)return reply({error:'Acceso no autorizado.'},401);
  const body=await boundedJson(request);if(!body)return reply({error:'Solicitud inválida o demasiado grande.'},400);
  const orderId=text(body.orderId,80),actor=text(body.actor,100);if(!orderId||!actor)return reply({error:'Falta la referencia de la entrega.'},400);
+ if(['evidenceSelection','prepareEvidence'].includes(body.action)&&publish){
+  const row=await db.prepare('SELECT content_json FROM client_reports WHERE order_id=? AND reference=?').bind(orderId,text(body.reference,80)).first();
+  if(!row)return reply({error:'Primero prepará el informe aprobado para la zona de clientes.'},409);
+  if(body.action==='evidenceSelection')return reply({ids:(await db.prepare('SELECT evidence_id FROM client_evidence WHERE order_id=? ORDER BY evidence_id').bind(orderId).all()).results.map(e=>e.evidence_id)});
+  const files=normalizeEvidence(body.files,JSON.parse(row.content_json).points);
+  if(!files)return reply({error:'La selección contiene un adjunto inválido o fuera del informe.'},400);
+  await db.batch([db.prepare('DELETE FROM client_evidence WHERE order_id=?').bind(orderId),...files.map(f=>db.prepare('INSERT INTO client_evidence(order_id,evidence_id,control_id,original_name,mime_type,size_bytes,source_grant,prepared_by) VALUES(?,?,?,?,?,?,?,?)').bind(orderId,f.id,f.controlId,f.name,f.mimeType,f.size,f.grant,actor)),db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) VALUES(?,?,'evidence_selection',?)").bind(crypto.randomUUID(),orderId,actor)]);
+  return reply({ok:true,count:files.length});
+ }
  if(body.action==='reviewSource'&&release){
   const row=await db.prepare('SELECT reference,revision,content_json,executive_html FROM client_reports WHERE order_id=? AND reference=?').bind(orderId,text(body.reference,80)).first();
   if(!row)return reply({error:'Supervisión debe preparar el informe aprobado en Audit antes de la revisión comercial.'},409);

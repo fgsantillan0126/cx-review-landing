@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import {DatabaseSync} from 'node:sqlite';import {onRequest,digest,hasEightExecutivePages} from '../functions/api/client-area.js';
 const sql=new DatabaseSync(':memory:');sql.exec(fs.readFileSync(new URL('../migrations/client-area-001.sql',import.meta.url),'utf8'));
+sql.exec(fs.readFileSync(new URL('../migrations/client-area-002-evidence.sql',import.meta.url),'utf8'));
 const db={prepare(q){return {args:[],bind(...args){return {...this,args}},async first(){return sql.prepare(q).get(...this.args)||null},async all(){return {results:sql.prepare(q).all(...this.args)}},async run(){return {meta:sql.prepare(q).run(...this.args)}}}},async batch(ss){sql.exec('BEGIN');try{const out=[];for(const s of ss)out.push(await s.run());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}};
 const env={CXR_CLIENT_DB:db,CX_CLIENT_PUBLISH_TOKEN:'p'.repeat(40),CX_CLIENT_RELEASE_TOKEN:'r'.repeat(40)};
 const api=(body,key='',query='')=>onRequest({env,request:new Request('https://cx-review.com.ar/api/client-area'+query,{method:body?'POST':'GET',headers:{authorization:'Bearer '+key,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})});
@@ -29,6 +30,28 @@ assert.equal((await api({...grant,clientId:'client-b',tokenHash:await digest('b'
 assert.equal((await api({...prepare,report:{...report,revision:2}},env.CX_CLIENT_PUBLISH_TOKEN)).status,409);
 assert.equal((await api(null,'a'.repeat(64),'?document=QA-A')).status,200);assert.equal((await api(null,'a'.repeat(64),'?document=OTHER')).status,404);
 assert.equal((await api({...prepare,orderId:'invalid',report:{...report,points:report.points.slice(1)}},env.CX_CLIENT_PUBLISH_TOKEN)).status,400);
+const file={id:'aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa',controlId:'ID0',name:'QA.pdf',mimeType:'application/pdf',size:5,grant:'c'.repeat(64)};
+const share={action:'prepareEvidence',orderId:'order-a',reference:'QA-A',actor:'supervisor',files:[file]};
+assert.equal((await api(share,env.CX_CLIENT_RELEASE_TOKEN)).status,403);
+assert.equal((await api({...share,files:[{...file,controlId:'FOREIGN'}]},env.CX_CLIENT_PUBLISH_TOKEN)).status,400);
+assert.equal((await api({...share,files:[{...file,mimeType:'text/html'}]},env.CX_CLIENT_PUBLISH_TOKEN)).status,400);
+assert.equal((await api({...share,files:[file,file]},env.CX_CLIENT_PUBLISH_TOKEN)).status,400);
+assert.equal((await api(share,env.CX_CLIENT_PUBLISH_TOKEN)).status,200,'Authorized evidence may be selected without modifying the frozen delivered report.');
+assert.equal((await api({action:'evidenceSelection',orderId:'order-a',reference:'QA-A',actor:'supervisor'},env.CX_CLIENT_PUBLISH_TOKEN)).status,200);
+const exposed=await(await api(null,'a'.repeat(64))).json();
+assert.deepEqual(exposed.reports[0].points[0].evidence,[{id:file.id,name:file.name,mimeType:file.mimeType,size:5}]);
+assert.equal(JSON.stringify(exposed).includes(file.grant),false,'Source access grants never reach the browser.');
+const originalFetch=globalThis.fetch;let fetched=0;
+globalThis.fetch=async(url,options)=>{fetched++;assert.equal(url.origin,'https://cx-review-audit.higgsfield.app');assert.equal(options.headers.authorization,'Bearer '+env.CX_CLIENT_PUBLISH_TOKEN);assert.equal(options.headers['x-cx-evidence-grant'],file.grant);assert.equal(url.searchParams.get('id'),file.id);return new Response('%PDF-',{headers:{'content-type':'application/pdf','content-length':'5'}});};
+const evidenceQuery='?reference=QA-A&evidence='+file.id;
+assert.equal((await api(null,'',evidenceQuery)).status,401);assert.equal(fetched,0);
+assert.equal((await api(null,'a'.repeat(64),'?reference=FOREIGN&evidence='+file.id)).status,404);assert.equal(fetched,0);
+const opened=await api(null,'a'.repeat(64),evidenceQuery);assert.equal(opened.status,200);assert.equal(await opened.text(),'%PDF-');assert.equal(opened.headers.get('cache-control'),'private, no-store');
+assert.equal((await api({...prepare,orderId:'order-b',report:{...report,reference:'QA-B'}},env.CX_CLIENT_PUBLISH_TOKEN)).status,200);
+assert.equal((await api({...grant,orderId:'order-b',reference:'QA-B',clientId:'client-b',tokenHash:await digest('b'.repeat(64))},env.CX_CLIENT_RELEASE_TOKEN)).status,200);
+assert.equal((await api(null,'b'.repeat(64),evidenceQuery)).status,404);
+assert.equal((await api({...share,files:[]},env.CX_CLIENT_PUBLISH_TOKEN)).status,200);assert.equal((await api(null,'a'.repeat(64),evidenceQuery)).status,404);
+globalThis.fetch=originalFetch;
 await api({action:'revoke',orderId:'order-a',actor:'commercial',clientId:'client-a',tokenHash:grant.tokenHash},env.CX_CLIENT_RELEASE_TOKEN);assert.equal((await api(null,'a'.repeat(64))).status,401);
 console.log('PASS client workspace: separate publish/release capabilities, complete scope, no access before release, client isolation, source freeze, private document, invalid scope and revocation.');
 
