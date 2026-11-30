@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {onRequestPost} from '../functions/api/mercadopago-webhook.js';
+const signature='ts=1796030000,v1='+'a'.repeat(64),orderId='ORDTST01M7WT7C86VDJWG48QFFX4XB17';
+const headers={'x-signature':signature,'x-request-id':'qa-hub','content-type':'application/json',cookie:'private-cookie',authorization:'Bearer private-session'};
+const run=(type,id,body={type,data:{id}},h=headers)=>onRequestPost({env:{},request:new Request('https://cx-review.com.ar/api/mercadopago-webhook?type='+type+'&data.id='+id,{method:'POST',headers:h,body:JSON.stringify(body)})});
+let calls=0,status=200;globalThis.fetch=async(url,options)=>{calls++;assert.equal(url.origin,'https://cx-manager-interno.higgsfield.app');assert.equal(url.pathname,'/api/mercadopago/orders-webhook');assert.equal(url.searchParams.get('data.id'),orderId);assert.equal(options.headers['x-signature'],signature);assert.equal(options.headers['x-request-id'],'qa-hub');assert.equal(options.headers.cookie,undefined);assert.equal(options.headers.authorization,undefined);assert.equal(options.redirect,'manual');return Response.json({ok:status===200},{status});};
+assert.equal((await run('order',orderId)).status,200);assert.equal(calls,1);
+status=401;assert.equal((await run('order',orderId)).status,401);
+assert.equal((await run('order',orderId,{},{})).status,401);
+assert.equal((await run('order',orderId,{type:'payment',data:{id:orderId}})).status,400);
+assert.equal((await run('payment','191221169163',{type:'payment',data:{id:'OTHER'}})).status,400);
+assert.equal((await run('payment','191221169163')).status,503,'Payment reaches the existing local receiver, whose missing configuration must not be acknowledged.');
+assert.equal((await run('order',orderId,{x:'x'.repeat(17000)})).status,413);
+globalThis.fetch=async()=>new Response('Redirect',{status:302});assert.equal((await run('order',orderId)).status,502);
+globalThis.fetch=async()=>{throw Error('network')};assert.equal((await run('order',orderId)).status,503);
+console.log('PASS webhook hub: original payment verifier, existing Orders receiver, fixed destinations, unchanged signatures, no session leakage, bounded payloads and actual failure statuses.');
