@@ -7,7 +7,10 @@ export async function onRequestPost(context){
  if(reader){while(true){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>16000){await reader.cancel();return json({error:'Notificación demasiado grande.'},413);}raw+=decoder.decode(part.value,{stream:true});}raw+=decoder.decode();}
  let body;try{body=raw?JSON.parse(raw):{};}catch{return json({error:'Notificación inválida.'},400);}
  const queryType=url.searchParams.get('type'),type=queryType||body.type,id=url.searchParams.get('data.id')||String(body.data?.id||'');
- if((queryType&&body.type&&queryType!==body.type)||(body.data?.id!==undefined&&String(body.data.id)!==id))return json({error:'La notificación no coincide con su referencia.'},400);
+ // The provider simulator uses body.type=test for additional topics. That
+ // placeholder is accepted only for receipt-only topics, never for payments/orders.
+ const extraSimulation=body.type==='test'&&queryType&&!['payment','order'].includes(queryType);
+ if((queryType&&body.type&&queryType!==body.type&&!extraSimulation)||(body.data?.id!==undefined&&String(body.data.id)!==id))return json({error:'La notificación no coincide con su referencia.'},400);
  if(typeof type!=='string'||!/^[a-z0-9_.-]{1,100}$/i.test(type)||!id||id.length>200||/[;\r\n]/.test(id))return json({error:'Tipo o identificador de notificación inválido.'},400);
  if(type==='payment'&&!/^\d{1,30}$/.test(id)||type==='order'&&!/^ORD[A-Z0-9]{10,50}$/i.test(id))return json({error:'Identificador inválido.'},400);
  const signature=request.headers.get('x-signature')||'',requestId=request.headers.get('x-request-id')||'';
