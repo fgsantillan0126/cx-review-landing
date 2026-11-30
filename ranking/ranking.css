@@ -1,4 +1,7 @@
 main > section[aria-label] {padding:2rem max(1.25rem,calc((100vw - 70rem)/2));}
+.method-page-hero-inner{min-height:0;display:block;max-width:70rem;padding:3.5rem 1.5rem 2.5rem;}
+.method-page-hero-copy h1{max-width:none;font-size:clamp(2rem,4vw,3rem);letter-spacing:-1.2px;}
+.method-page-hero-copy p{max-width:50rem;line-height:1.7;}
 #store-search {display:block;width:min(100%,32rem);margin:.5rem 0 1.5rem;padding:.85rem 1rem;border:1px solid #dbe4ef;border-radius:.7rem;font:inherit;}
 .ranking-results {list-style:none;padding:0;margin:0;}
 .ranking-row {display:grid;grid-template-columns:3.5rem minmax(0,1fr) 8rem 10rem;align-items:center;gap:1rem;padding:1.25rem 1.5rem;background:#fff;border:1px solid #dbe4ef;border-radius:1rem;margin-bottom:.75rem;}
