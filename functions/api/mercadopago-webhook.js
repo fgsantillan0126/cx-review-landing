@@ -1,4 +1,5 @@
 import {onRequestPost as receiveWebPayment} from './contracting-webhook.js';
+import {digest} from './client-area.js';
 const managerOrders='https://cx-manager-interno.higgsfield.app/api/mercadopago/orders-webhook';
 const json=(data,status)=>Response.json(data,{status,headers:{'cache-control':'no-store','x-robots-tag':'noindex, nofollow, noarchive'}});
 export async function onRequestPost(context){
@@ -7,10 +8,25 @@ export async function onRequestPost(context){
  let body;try{body=raw?JSON.parse(raw):{};}catch{return json({error:'Notificación inválida.'},400);}
  const queryType=url.searchParams.get('type'),type=queryType||body.type,id=url.searchParams.get('data.id')||String(body.data?.id||'');
  if((queryType&&body.type&&queryType!==body.type)||(body.data?.id!==undefined&&String(body.data.id)!==id))return json({error:'La notificación no coincide con su referencia.'},400);
- if(!['payment','order'].includes(type))return json({error:'Tipo de notificación no admitido.'},400);
- if(type==='payment'?!/^\d{1,30}$/.test(id):!/^ORD[A-Z0-9]{10,50}$/i.test(id))return json({error:'Identificador inválido.'},400);
+ if(typeof type!=='string'||!/^[a-z0-9_.-]{1,100}$/i.test(type)||!id||id.length>200||/[;\r\n]/.test(id))return json({error:'Tipo o identificador de notificación inválido.'},400);
+ if(type==='payment'&&!/^\d{1,30}$/.test(id)||type==='order'&&!/^ORD[A-Z0-9]{10,50}$/i.test(id))return json({error:'Identificador inválido.'},400);
  const signature=request.headers.get('x-signature')||'',requestId=request.headers.get('x-request-id')||'';
  if(!signature||signature.length>512||!requestId||requestId.length>200)return json({error:'Firma inválida.'},401);
+ if(!['payment','order'].includes(type)){
+  const {env}=context;
+  if(!env.MP_WEBHOOK_SECRET||!env.CXR_COMMERCE_DB)return json({error:'Servicio no configurado.'},503);
+  const {ts,v1}=Object.fromEntries(signature.split(',').map(p=>p.trim().split('=')));
+  if(!/^\d{10,16}$/.test(ts||'')||!/^[a-f0-9]{64}$/i.test(v1||''))return json({error:'Firma inválida.'},401);
+  const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.MP_WEBHOOK_SECRET),{name:'HMAC',hash:'SHA-256'},false,['verify']);
+  const bytes=Uint8Array.from(v1.match(/../g),h=>parseInt(h,16));
+  if(!await crypto.subtle.verify('HMAC',key,bytes,new TextEncoder().encode(`id:${id.toLowerCase()};request-id:${requestId};ts:${ts};`)))return json({error:'Firma inválida.'},401);
+  // Enabled topics without a business handler are acknowledged only after
+  // authentication and durable receipt. They never update financial records.
+  try{
+   await env.CXR_COMMERCE_DB.prepare('INSERT INTO web_notification_receipts(delivery_key,topic,resource_id,provider_request_id,provider_timestamp) VALUES(?,?,?,?,?) ON CONFLICT(delivery_key) DO UPDATE SET attempts=attempts+1,last_seen_at=CURRENT_TIMESTAMP').bind(await digest([type,id,requestId,ts].join('\n')),type,id,requestId,ts).run();
+   return json({ok:true,received:true,applied:false},200);
+  }catch{return json({error:'Registro de notificación pendiente.'},503);}
+ }
  const headers={'content-type':'application/json','x-signature':signature,'x-request-id':requestId};
  const target=new URL(type==='payment'?'/api/contracting-webhook':managerOrders,url.origin);
  target.search=url.search;target.searchParams.set('data.id',id);target.searchParams.set('type',type);

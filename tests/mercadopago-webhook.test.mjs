@@ -1,3 +1,4 @@
+import fs from 'node:fs';import {DatabaseSync} from 'node:sqlite';
 import assert from 'node:assert/strict';
 import {onRequestPost} from '../functions/api/mercadopago-webhook.js';
 const signature='ts=1796030000,v1='+'a'.repeat(64),orderId='ORDTST01M7WT7C86VDJWG48QFFX4XB17';
@@ -14,3 +15,14 @@ assert.equal((await run('order',orderId,{x:'x'.repeat(17000)})).status,413);
 globalThis.fetch=async()=>new Response('Redirect',{status:302});assert.equal((await run('order',orderId)).status,502);
 globalThis.fetch=async()=>{throw Error('network')};assert.equal((await run('order',orderId)).status,503);
 console.log('PASS webhook hub: original payment verifier, existing Orders receiver, fixed destinations, unchanged signatures, no session leakage, bounded payloads and actual failure statuses.');
+
+const sql=new DatabaseSync(':memory:');sql.exec(fs.readFileSync(new URL('../migrations/contracting-003-other-notifications.sql',import.meta.url),'utf8'));
+const env={MP_WEBHOOK_SECRET:'synthetic-event-secret',CXR_COMMERCE_DB:{prepare(q){return {bind(...args){return {async run(){return sql.prepare(q).run(...args)}}}}}}};
+const topic='subscription_preapproval',resource='QA-ABC123',stamp=String(Date.now()),requestId='qa-extra-topic';
+const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(env.MP_WEBHOOK_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+const signed=Buffer.from(await crypto.subtle.sign('HMAC',key,new TextEncoder().encode('id:'+resource.toLowerCase()+';request-id:'+requestId+';ts:'+stamp+';'))).toString('hex');
+const extra=(valid=true)=>onRequestPost({env,request:new Request('https://cx-review.com.ar/api/mercadopago-webhook?type='+topic+'&data.id='+resource,{method:'POST',headers:{'x-request-id':requestId,'x-signature':'ts='+stamp+',v1='+(valid?signed:'0'.repeat(64))},body:JSON.stringify({type:topic,data:{id:resource}})})});
+assert.equal((await extra(false)).status,401);assert.equal(sql.prepare('SELECT COUNT(*) n FROM web_notification_receipts').get().n,0);
+let extraResponse=await extra();assert.equal(extraResponse.status,200);assert.deepEqual(await extraResponse.json(),{ok:true,received:true,applied:false});
+await extra();assert.equal(sql.prepare('SELECT attempts FROM web_notification_receipts').get().attempts,2);assert.equal(sql.prepare('SELECT outcome FROM web_notification_receipts').get().outcome,'received_not_applied');
+console.log('PASS extra topics: valid provider HMAC required, lowercase alphanumeric resource signature, durable receipt, repeated delivery counted, no business or financial side effects.');
