@@ -10,7 +10,7 @@ export function hasEightExecutivePages(html){
  const pages=[...markup.matchAll(/<section\b[^>]*\bdata-page=(["'])(\d+)\1[^>]*>/gi)].map(m=>Number(m[2]));
  return pages.length===8&&pages.every((page,index)=>page===index+1);
 }
-function normalizeReport(r){
+export function normalizeReport(r){
  if(!r||!text(r.reference,80)||!text(r.storeName,200)||![80,100].includes(r.scope)||!Number.isFinite(r.score)||r.score<0||r.score>100||!Number.isInteger(r.revision)||r.revision<1||!Array.isArray(r.points)||r.points.length!==r.scope||!Array.isArray(r.areas)||r.areas.length!==(r.scope===80?4:5))return null;
  const seen=new Set(),areaSeen=new Set(),points=[];
  for(const a of r.areas){if(!areas.includes(a.key)||areaSeen.has(a.key)||(r.scope===80&&a.key==='operations')||!Number.isFinite(a.score)||a.score<0||a.score>100)return null;areaSeen.add(a.key);}

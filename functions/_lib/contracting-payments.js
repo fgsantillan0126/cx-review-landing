@@ -7,14 +7,18 @@ async function provider(env,path,deadline){
 
 export async function recordVerifiedPayment(env,id,expectedOrderId,deadline){
  const payment=await provider(env,'/v1/payments/'+id,deadline),db=env.CXR_COMMERCE_DB;
- const order=await db.prepare('SELECT * FROM web_contract_requests WHERE id=?').bind(String(payment.external_reference||'')).first();
+ let order=await db.prepare('SELECT * FROM web_contract_requests WHERE id=?').bind(String(payment.external_reference||'')).first();
+ let reportPurchase=false;
+ if(!order){order=await db.prepare('SELECT * FROM web_report_purchases WHERE id=?').bind(String(payment.external_reference||'')).first();reportPurchase=!!order;}
  if(!order)return {ok:true,unmatched:true};
  if((expectedOrderId&&order.id!==expectedOrderId)||String(payment.id)!==id||payment.currency_id!=='ARS'||!Number.isFinite(payment.transaction_amount)||Math.round(payment.transaction_amount*100)!==order.initial_minor)return {error:'El pago no coincide con la solicitud.',status:409};
  if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false){const parties=await verifiedTestParties(env,payment,deadline);if(!parties.verified)return {error:'El entorno de desarrollo solo acepta pagos de prueba con ambas cuentas verificadas.',status:parties.reason==='provider_unavailable'?503:409,testVerification:parties};}
  if(payment.status!=='approved')return {ok:true,pending:true};
  const net=payment.transaction_details?.net_received_amount;
  if(!Number.isFinite(net)||net<0||net>payment.transaction_amount)return {error:'La liquidación requiere verificación.',status:503};
- await db.batch([db.prepare("INSERT INTO web_payment_events(payment_id,request_id,status) VALUES(?,?,'approved') ON CONFLICT(payment_id) DO NOTHING").bind(id,order.id),db.prepare("UPDATE web_contract_requests SET payment_id=?,paid_at=?,gross_minor=?,net_minor=?,status='paid_review' WHERE id=? AND status='awaiting_payment' AND payment_id IS NULL AND EXISTS(SELECT 1 FROM web_payment_events WHERE payment_id=? AND request_id=?)").bind(id,String(payment.date_approved||new Date().toISOString()),order.initial_minor,Math.round(net*100),order.id,id,order.id)]);
+ if(reportPurchase){
+  await db.batch([db.prepare("INSERT INTO web_report_payment_events(payment_id,request_id,status) VALUES(?,?,'approved') ON CONFLICT(payment_id) DO NOTHING").bind(id,order.id),db.prepare("UPDATE web_report_purchases SET payment_id=?,paid_at=?,gross_minor=?,net_minor=?,status='paid' WHERE id=? AND status='awaiting_payment' AND payment_id IS NULL AND EXISTS(SELECT 1 FROM web_report_payment_events WHERE payment_id=? AND request_id=?)").bind(id,String(payment.date_approved||new Date().toISOString()),order.initial_minor,Math.round(net*100),order.id,id,order.id),db.prepare('UPDATE web_report_access_codes SET redeemed_by=? WHERE reserved_by=? AND redeemed_by IS NULL AND EXISTS(SELECT 1 FROM web_report_purchases WHERE id=? AND status=\'paid\')').bind(order.id,order.id,order.id)]);
+ }else await db.batch([db.prepare("INSERT INTO web_payment_events(payment_id,request_id,status) VALUES(?,?,'approved') ON CONFLICT(payment_id) DO NOTHING").bind(id,order.id),db.prepare("UPDATE web_contract_requests SET payment_id=?,paid_at=?,gross_minor=?,net_minor=?,status='paid_review' WHERE id=? AND status='awaiting_payment' AND payment_id IS NULL AND EXISTS(SELECT 1 FROM web_payment_events WHERE payment_id=? AND request_id=?)").bind(id,String(payment.date_approved||new Date().toISOString()),order.initial_minor,Math.round(net*100),order.id,id,order.id)]);
  return {ok:true};
 }
 

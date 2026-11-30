@@ -10,7 +10,7 @@ assert.deepEqual(await (await api()).json(),{stores:[]});
 const store={name:'Tienda de prueba',url:'https://example.invalid',date:'2026-11-24',score:70,areas:{compliance:70,cx:70,technology:70,commercial:70},evidence:'PRIVATE',requesterEmail:'private@example.invalid',observations:'PRIVATE'};
 payload={stores:[store,{...store,name:'Mayor puntaje',score:90},{...store,name:'URL insegura',url:'javascript:alert(1)'},{...store,name:'Credenciales',url:'https://user:password@example.invalid'},{...store,name:'Área incompleta',areas:{cx:70}},{...store,name:'Fuera de rango',score:101}]};
 let result=await (await api()).json();assert.equal(result.stores.length,2);assert.equal(result.stores[0].name,'Mayor puntaje');
-assert.deepEqual(Object.keys(result.stores[1]).sort(),['areas','date','name','score','url']);assert.deepEqual(Object.keys(result.stores[1].areas).sort(),['commercial','compliance','cx','technology']);
+assert.deepEqual(Object.keys(result.stores[1]).sort(),['date','key','name','score','url']);assert.match(result.stores[1].key,/^[a-f0-9]{64}$/);assert.equal(result.stores[1].areas,undefined);
 assert.ok(!JSON.stringify(result).includes('PRIVATE'));assert.ok(!JSON.stringify(result).includes('private@example.invalid'));
 payload={stores:null};assert.equal((await api()).status,503);unavailable=true;assert.equal((await api()).status,503);
 workspace='production';unavailable=false;payload={stores:[]};assert.equal((await api()).status,200);

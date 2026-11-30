@@ -7,3 +7,7 @@
   Cache-Control: private, no-store
   Referrer-Policy: no-referrer
   X-Robots-Tag: noindex, nofollow
+/ranking/informe/*
+  Cache-Control: private, no-store
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow, noarchive
