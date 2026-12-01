@@ -39,7 +39,7 @@ assert.equal((await api({...share,files:[file,file]},env.CX_CLIENT_PUBLISH_TOKEN
 assert.equal((await api(share,env.CX_CLIENT_PUBLISH_TOKEN)).status,200,'Authorized evidence may be selected without modifying the frozen delivered report.');
 assert.equal((await api({action:'evidenceSelection',orderId:'order-a',reference:'QA-A',actor:'supervisor'},env.CX_CLIENT_PUBLISH_TOKEN)).status,200);
 const exposed=await(await api(null,'a'.repeat(64))).json();
-assert.deepEqual(exposed.reports[0].evidence,[{id:file.id,name:file.name,mimeType:file.mimeType,size:5}]);
+assert.deepEqual(exposed.reports[0].evidence,[{id:file.id,name:'Documento compartido',mimeType:file.mimeType,size:5}]);
 assert.equal(JSON.stringify(exposed).includes(file.grant),false,'Source access grants never reach the browser.');
 const originalFetch=globalThis.fetch;let fetched=0;
 globalThis.fetch=async(url,options)=>{fetched++;assert.equal(url.origin,'https://cx-review-audit.higgsfield.app');assert.equal(options.headers.authorization,'Bearer '+env.CX_CLIENT_PUBLISH_TOKEN);assert.equal(options.headers['x-cx-evidence-grant'],file.grant);assert.equal(url.searchParams.get('id'),file.id);return new Response('%PDF-',{headers:{'content-type':'application/pdf','content-length':'5'}});};
