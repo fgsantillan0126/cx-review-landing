@@ -1,4 +1,5 @@
-import {ownerDocument,ownerReport} from '../_lib/owner-report.js';
+import {renderOwnerDocument} from '../_lib/owner-document.js';
+import {ownerReport} from '../_lib/owner-report.js';
 import {normalizeEvidence,listClientEvidence,serveClientEvidence} from '../_lib/client-evidence.js';
 const headers={'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow, noarchive','referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
 const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -33,7 +34,7 @@ export async function onRequest({request,env}){
   if(!access)return reply({error:'El acceso no está disponible o venció. Pedí un nuevo enlace a tu ejecutivo.'},401);
   if(new URL(request.url).searchParams.has('evidence'))return serveClientEvidence(request,env,db,access.client_id);
   const document=new URL(request.url).searchParams.get('document');
-  if(document){const row=await db.prepare('SELECT content_json FROM client_reports WHERE reference=? AND client_id=? AND released_at IS NOT NULL').bind(document,access.client_id).first();return row?new Response(ownerDocument(ownerReport(JSON.parse(row.content_json))),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}}):reply({error:'Informe no disponible.'},404);}
+  if(document){const row=await db.prepare('SELECT content_json FROM client_reports WHERE reference=? AND client_id=? AND released_at IS NOT NULL').bind(document,access.client_id).first();return row?new Response(renderOwnerDocument(JSON.parse(row.content_json)),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}}):reply({error:'Informe no disponible.'},404);}
   const rows=await db.prepare('SELECT content_json,released_at FROM client_reports WHERE client_id=? AND released_at IS NOT NULL ORDER BY released_at DESC,order_id').bind(access.client_id).all();
   const evidence=await listClientEvidence(db,access.client_id);
   return reply({reports:rows.results.map(r=>({...ownerReport(JSON.parse(r.content_json),evidence),releasedAt:r.released_at}))});
@@ -59,7 +60,7 @@ export async function onRequest({request,env}){
   if(!row)return reply({error:'Supervisión debe preparar el informe aprobado en Audit antes de la revisión comercial.'},409);
   const sourceDigest=await digest(row.content_json+'\n'+row.executive_html);
   if(body.sourceDigest&&body.sourceDigest!==sourceDigest)return reply({error:'El informe de Supervisión cambió. Actualizá el documento y solicitá nuevamente la aprobación comercial.'},409);
-  if(body.format==='html')return new Response(ownerDocument(ownerReport(JSON.parse(row.content_json))),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}});
+  if(body.format==='html')return new Response(renderOwnerDocument(JSON.parse(row.content_json)),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}});
   const report=JSON.parse(row.content_json);
   return reply({source:'audit-client-portal',orderId,reference:row.reference,revision:row.revision,scope:report.scope,score:report.score,sourceDigest});
  }
