@@ -451,4 +451,10 @@
   }
   initializeForm();
 })();
-  </script></body></html>
+  </script><script>
+const selectedService = new URLSearchParams(location.search).get('servicio');
+const inquiryMessage = document.getElementById('contactMessage');
+if (selectedService && selectedService.length <= 100 && !inquiryMessage.value) {
+  inquiryMessage.value = 'Quisiera consultar por ' + selectedService + '.';
+}
+</script></body></html>

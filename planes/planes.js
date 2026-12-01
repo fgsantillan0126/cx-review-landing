@@ -18,14 +18,22 @@ function card(p){
  body.append(pricing);
  const list=node('ul','');list.className='plan-features';const features=p.months?[p.auditsPerMonth+' auditorías por mes · '+p.months*p.auditsPerMonth+' en total','80 controles en cuatro áreas','Cobro mensual anticipado']:['Evaluación de navegación, cumplimiento, tecnología y calidad comercial','Sin compra de prueba ni evaluación operativa','Entrega en 48 horas hábiles desde la autorización'];for(const f of features)list.append(node('li',f));body.append(list);
  if(p.months&&p.e2eDiscountPercent){const benefit=node('div','');benefit.className='plan-benefit';benefit.append(node('strong',p.e2eDiscountPercent+'% de descuento en auditorías E2E'),node('span','Beneficio incluido mientras tu plan de monitoreo esté activo.'));body.append(benefit);}
+ if (!checkoutEnabled) {
+   const inquiry = node('a', 'Consultar por ' + p.name);
+   inquiry.className = 'choose-plan';
+   inquiry.href = '/contacto/?servicio=' + encodeURIComponent(p.name) + '#formulario';
+   body.append(inquiry);
+ } else {
  const action=node('button',p.months?'Elegir este plan':'Elegir '+p.name);action.type='button';action.className='choose-plan';action.setAttribute('aria-label','Elegir '+p.name);action.addEventListener('click',()=>choosePlan(p));body.append(action);
+ }
  if(p.months){const note=node('small',p.delivery);note.className='delivery-note';body.append(note);}
  article.append(visual,body);return article;
 }
 async function load(){try{
  const response=await fetch('/api/contracting',{cache:'no-store'}),data=await response.json();if(!response.ok)throw Error(data.error);plans=data.plans.filter(p=>p.scope===80);checkoutEnabled=data.checkoutEnabled;
  for(const p of plans){$('plan').append(new Option(p.name,p.id));$(p.months?'plans-monthly':'plans-express').append(card(p));}
- price();$('status').textContent=checkoutEnabled?(data.testMode?'PRUEBA DE DESARROLLO · Solo admite pagos ficticios con cuentas y tarjetas de prueba de Mercado Pago. No constituye una contratación real.':'Valores en pesos argentinos. Elegí tu servicio para continuar.'):'Podés conocer nuestros servicios y preparar tu solicitud. El pago online todavía no está habilitado.';$('pay').disabled=!checkoutEnabled;
+ $('tu-solicitud').hidden = !checkoutEnabled;
+ price();$('status').textContent=checkoutEnabled?(data.testMode?'PRUEBA DE DESARROLLO · Solo admite pagos ficticios con cuentas y tarjetas de prueba de Mercado Pago. No constituye una contratación real.':'Valores en pesos argentinos. Elegí tu servicio para continuar.'):'El pago online todavía no está habilitado. Elegí un servicio para consultar a Comercial.';$('pay').disabled=!checkoutEnabled;
  if(checkoutEnabled&&data.turnstileSiteKey){$('turnstile').dataset.sitekey=data.turnstileSiteKey;const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js';script.async=true;script.defer=true;document.head.append(script);}
 }catch(e){$('status').textContent=e.message||'No pudimos cargar los planes.';}}
 $('contract-form').addEventListener('change',e=>{if(e.target.name==='cf-turnstile-response')return;requestId=crypto.randomUUID();price();});
