@@ -18,7 +18,7 @@ function card(p){
  body.append(pricing);
  const list=node('ul','');list.className='plan-features';const features=p.months?[p.auditsPerMonth+' auditorías por mes · '+p.months*p.auditsPerMonth+' en total','80 controles en cuatro áreas','Cobro mensual anticipado']:['Evaluación de navegación, cumplimiento, tecnología y calidad comercial','Sin compra de prueba ni evaluación operativa','Entrega en 48 horas hábiles desde la autorización'];for(const f of features)list.append(node('li',f));body.append(list);
  if(p.months&&p.e2eDiscountPercent){const benefit=node('div','');benefit.className='plan-benefit';benefit.append(node('strong',p.e2eDiscountPercent+'% de descuento en auditorías E2E'),node('span','Beneficio incluido mientras tu plan de monitoreo esté activo.'));body.append(benefit);}
- const action=node('button',p.months?'Elegir este plan':'Elegir Auditoría Express');action.type='button';action.className='choose-plan';action.setAttribute('aria-label','Elegir '+p.name);action.addEventListener('click',()=>choosePlan(p));body.append(action);
+ const action=node('button',p.months?'Elegir este plan':'Elegir '+p.name);action.type='button';action.className='choose-plan';action.setAttribute('aria-label','Elegir '+p.name);action.addEventListener('click',()=>choosePlan(p));body.append(action);
  if(p.months){const note=node('small',p.delivery);note.className='delivery-note';body.append(note);}
  article.append(visual,body);return article;
 }
