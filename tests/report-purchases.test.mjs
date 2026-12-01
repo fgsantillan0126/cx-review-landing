@@ -44,8 +44,8 @@ assert.equal((await(await api(null,access,'?access=1&status=approved')).json()).
 wrongAmount=true;assert.equal((await recordVerifiedPayment(env,'123',id)).status,409);wrongAmount=false;
 assert.equal((await recordVerifiedPayment(env,'123',id)).ok,true);assert.equal((await recordVerifiedPayment(env,'123',id)).ok,true);
 assert.equal(commerce.sql.prepare('SELECT COUNT(*) AS n FROM web_report_payment_events').get().n,1);
-const full=await(await api(null,access,'?access=1')).json();assert.equal(full.status,'paid');assert.equal(full.report.points.length,80);assert.ok(!JSON.stringify(full).includes('PRIVATE'));
-assert.equal(await(await api(null,access,'?access=1&document=1')).text(),html);
+const full=await(await api(null,access,'?access=1')).json();assert.equal(full.status,'paid');assert.equal(full.report.points,undefined);assert.equal(full.report.findings.length,4);assert.ok(!JSON.stringify(full).includes('PRIVATE'));
+assert.match(await(await api(null,access,'?access=1&document=1')).text(),/Approved action/);
 assert.equal((await api(quote)).status,409,'Redeemed code cannot be reused.');
 assert.equal(commerce.sql.prepare('SELECT COUNT(*) AS n FROM web_contract_requests').get().n,0,'Report access creates no new service request.');
 assert.equal(commerce.sql.prepare('SELECT initial_minor FROM web_report_purchases').get().initial_minor,6000000,'Client cannot override the server amount.');

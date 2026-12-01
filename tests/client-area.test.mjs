@@ -19,13 +19,13 @@ assert.equal((await api({...review,reference:'OTHER'},env.CX_CLIENT_RELEASE_TOKE
 const source=await(await api(review,env.CX_CLIENT_RELEASE_TOKEN)).json();
 assert.equal(source.reference,'QA-A');assert.equal(source.scope,80);assert.match(source.sourceDigest,/^[a-f0-9]{64}$/);
 assert.equal(source.points,undefined,'Manager receives only the document identity, not control evidence or report content.');
-assert.equal(await(await api({...review,sourceDigest:source.sourceDigest,format:'html'},env.CX_CLIENT_RELEASE_TOKEN)).text(),html);
+assert.match(await(await api({...review,sourceDigest:source.sourceDigest,format:'html'},env.CX_CLIENT_RELEASE_TOKEN)).text(),/Exact recommendation/);
 assert.equal((await api({...review,sourceDigest:'0'.repeat(64)},env.CX_CLIENT_RELEASE_TOKEN)).status,409);
 assert.equal((await api(null,'a'.repeat(64))).status,401);
 const grant={action:'release',orderId:'order-a',actor:'commercial',reference:'QA-A',clientId:'client-a',tokenHash:await digest('a'.repeat(64))};
 assert.equal((await api({...grant,sourceDigest:'0'.repeat(64)},env.CX_CLIENT_RELEASE_TOKEN)).status,409);
 assert.equal((await api(grant,env.CX_CLIENT_PUBLISH_TOKEN)).status,403);assert.equal((await api(grant,env.CX_CLIENT_RELEASE_TOKEN)).status,200);
-let a=await (await api(null,'a'.repeat(64))).json();assert.equal(a.reports.length,1);assert.equal(a.reports[0].points.length,80);assert.equal(a.reports[0].points[0].evaluation,'Exact evaluation');
+let a=await (await api(null,'a'.repeat(64))).json();assert.equal(a.reports.length,1);assert.equal(a.reports[0].points,undefined);assert.equal(a.reports[0].findings.length,4);assert.equal(a.reports[0].findings[0].evaluation,'Exact evaluation');assert.ok(!JSON.stringify(a).includes('Synthetic only'));
 assert.equal((await api({...grant,clientId:'client-b',tokenHash:await digest('b'.repeat(64))},env.CX_CLIENT_RELEASE_TOKEN)).status,409);assert.equal((await api(null,'b'.repeat(64))).status,401);
 assert.equal((await api({...prepare,report:{...report,revision:2}},env.CX_CLIENT_PUBLISH_TOKEN)).status,409);
 assert.equal((await api(null,'a'.repeat(64),'?document=QA-A')).status,200);assert.equal((await api(null,'a'.repeat(64),'?document=OTHER')).status,404);
@@ -39,7 +39,7 @@ assert.equal((await api({...share,files:[file,file]},env.CX_CLIENT_PUBLISH_TOKEN
 assert.equal((await api(share,env.CX_CLIENT_PUBLISH_TOKEN)).status,200,'Authorized evidence may be selected without modifying the frozen delivered report.');
 assert.equal((await api({action:'evidenceSelection',orderId:'order-a',reference:'QA-A',actor:'supervisor'},env.CX_CLIENT_PUBLISH_TOKEN)).status,200);
 const exposed=await(await api(null,'a'.repeat(64))).json();
-assert.deepEqual(exposed.reports[0].points[0].evidence,[{id:file.id,name:file.name,mimeType:file.mimeType,size:5}]);
+assert.deepEqual(exposed.reports[0].evidence,[{id:file.id,name:file.name,mimeType:file.mimeType,size:5}]);
 assert.equal(JSON.stringify(exposed).includes(file.grant),false,'Source access grants never reach the browser.');
 const originalFetch=globalThis.fetch;let fetched=0;
 globalThis.fetch=async(url,options)=>{fetched++;assert.equal(url.origin,'https://cx-review-audit.higgsfield.app');assert.equal(options.headers.authorization,'Bearer '+env.CX_CLIENT_PUBLISH_TOKEN);assert.equal(options.headers['x-cx-evidence-grant'],file.grant);assert.equal(url.searchParams.get('id'),file.id);return new Response('%PDF-',{headers:{'content-type':'application/pdf','content-length':'5'}});};
