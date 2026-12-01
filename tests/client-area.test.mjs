@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import {DatabaseSync} from 'node:sqlite';import {onRequest,digest,hasEightExecutivePages} from '../functions/api/client-area.js';
 const sql=new DatabaseSync(':memory:');sql.exec(fs.readFileSync(new URL('../migrations/client-area-001.sql',import.meta.url),'utf8'));
 sql.exec(fs.readFileSync(new URL('../migrations/client-area-002-evidence.sql',import.meta.url),'utf8'));
+sql.exec(fs.readFileSync(new URL('../migrations/client-area-003-report-keys.sql',import.meta.url),'utf8'));
 const db={prepare(q){return {args:[],bind(...args){return {...this,args}},async first(){return sql.prepare(q).get(...this.args)||null},async all(){return {results:sql.prepare(q).all(...this.args)}},async run(){return {meta:sql.prepare(q).run(...this.args)}}}},async batch(ss){sql.exec('BEGIN');try{const out=[];for(const s of ss)out.push(await s.run());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}};
 const env={CXR_CLIENT_DB:db,CX_CLIENT_PUBLISH_TOKEN:'p'.repeat(40),CX_CLIENT_RELEASE_TOKEN:'r'.repeat(40)};
 const api=(body,key='',query='')=>onRequest({env,request:new Request('https://cx-review.com.ar/api/client-area'+query,{method:body?'POST':'GET',headers:{authorization:'Bearer '+key,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})});
-const report={reference:'QA-A',storeName:'Synthetic',scope:80,score:50,revision:1,areas:['compliance','cx','commercial','technology'].map(key=>({key,score:50})),points:Array.from({length:80},(_,i)=>({id:'ID'+i,number:i+1,area:['compliance','cx','commercial','technology'][Math.floor(i/20)],level:3,title:'Synthetic',severity:'Alto',evaluation:'Exact evaluation',action:'Exact recommendation',observation:'Synthetic only'}))};
+const report={auditReference:'AUD-20261201-FIXTURE1',reference:'QA-A',storeName:'Synthetic',scope:80,score:50,revision:1,areas:['compliance','cx','commercial','technology'].map(key=>({key,score:50})),points:Array.from({length:80},(_,i)=>({id:'ID'+i,number:i+1,area:['compliance','cx','commercial','technology'][Math.floor(i/20)],level:3,title:'Synthetic',severity:'Alto',evaluation:'Exact evaluation',action:'Exact recommendation',observation:'Synthetic only'}))};
 const html='<!doctype html><html><head><style>.page[data-page="8"]{break-after:auto}</style></head><body>'+Array.from({length:8},(_,i)=>'<section class="page" data-page="'+(i+1)+'"></section>').join('')+'</body></html>';
 assert.equal((html.match(/data-page="/g)||[]).length,9,'The real print stylesheet also contains a page marker.');
 assert.equal(hasEightExecutivePages(html),true);
@@ -22,6 +23,9 @@ assert.equal(source.points,undefined,'Manager receives only the document identit
 assert.match(await(await api({...review,sourceDigest:source.sourceDigest,format:'html'},env.CX_CLIENT_RELEASE_TOKEN)).text(),/Exact recommendation/);
 assert.equal((await api({...review,sourceDigest:'0'.repeat(64)},env.CX_CLIENT_RELEASE_TOKEN)).status,409);
 assert.equal((await api(null,'a'.repeat(64))).status,401);
+const preview=await(await api({...review,format:'html'},env.CX_CLIENT_RELEASE_TOKEN)).text();
+const pendingCode=preview.match(/<code>([0-9a-f]{64})<\/code>/)[1];
+assert.equal((await api(null,pendingCode)).status,401);
 const grant={action:'release',orderId:'order-a',actor:'commercial',reference:'QA-A',clientId:'client-a',tokenHash:await digest('a'.repeat(64))};
 assert.equal((await api({...grant,sourceDigest:'0'.repeat(64)},env.CX_CLIENT_RELEASE_TOKEN)).status,409);
 assert.equal((await api(grant,env.CX_CLIENT_PUBLISH_TOKEN)).status,403);assert.equal((await api(grant,env.CX_CLIENT_RELEASE_TOKEN)).status,200);
@@ -30,6 +34,12 @@ assert.equal((await api({...grant,clientId:'client-b',tokenHash:await digest('b'
 assert.equal((await api({...prepare,report:{...report,revision:2}},env.CX_CLIENT_PUBLISH_TOKEN)).status,409);
 assert.equal((await api(null,'a'.repeat(64),'?document=QA-A')).status,200);assert.equal((await api(null,'a'.repeat(64),'?document=OTHER')).status,404);
 assert.equal((await api({...prepare,orderId:'invalid',report:{...report,points:report.points.slice(1)}},env.CX_CLIENT_PUBLISH_TOKEN)).status,400);
+const doc=await(await api(null,'a'.repeat(64),'?document=QA-A')).text();
+const code=doc.match(/<code>([0-9a-f]{64})<\/code>/)[1];
+assert.equal(code,pendingCode);
+assert.match(doc,/AUD-20261201-FIXTURE1/);
+assert.equal((await api(null,code)).status,200);
+assert.equal((await api(null,code,'?document=OTHER')).status,404);
 const file={id:'aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa',controlId:'ID0',name:'QA.pdf',mimeType:'application/pdf',size:5,grant:'c'.repeat(64)};
 const share={action:'prepareEvidence',orderId:'order-a',reference:'QA-A',actor:'supervisor',files:[file]};
 assert.equal((await api(share,env.CX_CLIENT_RELEASE_TOKEN)).status,403);
@@ -53,6 +63,7 @@ assert.equal((await api(null,'b'.repeat(64),evidenceQuery)).status,404);
 assert.equal((await api({...share,files:[]},env.CX_CLIENT_PUBLISH_TOKEN)).status,200);assert.equal((await api(null,'a'.repeat(64),evidenceQuery)).status,404);
 globalThis.fetch=originalFetch;
 await api({action:'revoke',orderId:'order-a',actor:'commercial',clientId:'client-a',tokenHash:grant.tokenHash},env.CX_CLIENT_RELEASE_TOKEN);assert.equal((await api(null,'a'.repeat(64))).status,401);
+assert.equal((await api(null,code)).status,401);
 console.log('PASS client workspace: separate publish/release capabilities, complete scope, no access before release, client isolation, source freeze, private document, invalid scope and revocation.');
 
 const priorRelease=env.CX_CLIENT_RELEASE_TOKEN;env.CX_CLIENT_RELEASE_TOKEN=env.CX_CLIENT_PUBLISH_TOKEN;assert.equal((await api(prepare,env.CX_CLIENT_PUBLISH_TOKEN)).status,503);env.CX_CLIENT_RELEASE_TOKEN=priorRelease;

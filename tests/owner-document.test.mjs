@@ -10,7 +10,7 @@ for (const size of [4,5]) {
       area,number:index*20+i+1,level:i===0?1:5,severity:'Alto',title:'INTERNAL_CONTROL',action:'Corregir la información publicada.'
     })));
     const html=renderOwnerDocument({storeName:'A & B',reference:'DEMO',approvedAt:'2026-12-01',score:90,areas,points});
-    assert.equal((html.match(/<section class="sheet /g)||[]).length,size+2);
+    assert.equal((html.match(/<section class="sheet /g)||[]).length,size+3);
     assert.equal((html.match(/<div class="row /g)||[]).length,size*20);
     assert.equal((html.match(/<div class="row critical"/g)||[]).length,size);
     assert.equal((html.match(/<img class="photo"/g)||[]).length,size+1);

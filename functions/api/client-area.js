@@ -1,4 +1,4 @@
-import {renderOwnerDocument} from '../_lib/owner-document.js';
+import {auditReference,scopedGrant,clientDocument} from '../_lib/report-identity.js';
 import {ownerReport} from '../_lib/owner-report.js';
 import {normalizeEvidence,listClientEvidence,serveClientEvidence} from '../_lib/client-evidence.js';
 const headers={'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow, noarchive','referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
@@ -30,13 +30,15 @@ export async function onRequest({request,env}){
  const bearer=request.headers.get('authorization')?.replace(/^Bearer /,'')||'';
  if(request.method==='GET'){
   if(!/^[a-f0-9]{64}$/.test(bearer))return reply({error:'Ingresá con el enlace privado que te compartió tu ejecutivo.'},401);
-  const access=await db.prepare("SELECT client_id FROM client_access WHERE token_hash=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now')").bind(await digest(bearer)).first();
+  const hash=await digest(bearer);
+  const access=await db.prepare("SELECT client_id FROM client_access WHERE token_hash=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now')").bind(hash).first() || await scopedGrant(db,env,bearer);
   if(!access)return reply({error:'El acceso no está disponible o venció. Pedí un nuevo enlace a tu ejecutivo.'},401);
-  if(new URL(request.url).searchParams.has('evidence'))return serveClientEvidence(request,env,db,access.client_id);
+  if(new URL(request.url).searchParams.has('evidence'))return serveClientEvidence(request,env,db,access.client_id,access.order_id||null);
   const document=new URL(request.url).searchParams.get('document');
-  if(document){const row=await db.prepare('SELECT content_json FROM client_reports WHERE reference=? AND client_id=? AND released_at IS NOT NULL').bind(document,access.client_id).first();return row?new Response(renderOwnerDocument(JSON.parse(row.content_json)),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}}):reply({error:'Informe no disponible.'},404);}
-  const rows=await db.prepare('SELECT content_json,released_at FROM client_reports WHERE client_id=? AND released_at IS NOT NULL ORDER BY released_at DESC,order_id').bind(access.client_id).all();
-  const evidence=await listClientEvidence(db,access.client_id);
+  if(document){const row=await db.prepare('SELECT order_id,content_json,executive_html FROM client_reports WHERE reference=? AND client_id=? AND released_at IS NOT NULL AND (? IS NULL OR order_id=?)').bind(document,access.client_id,access.order_id||null,access.order_id||null).first();return row?new Response(await clientDocument(db,env,row,access.order_id?null:hash),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}}):reply({error:'Informe no disponible.'},404);}
+  const rows=await db.prepare('SELECT content_json,released_at FROM client_reports WHERE client_id=? AND released_at IS NOT NULL AND (? IS NULL OR order_id=?) ORDER BY released_at DESC,order_id').bind(access.client_id,access.order_id||null,access.order_id||null).all();
+  const evidence=await listClientEvidence(db,access.client_id,access.order_id||null);
+  if(access.order_id)await db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) VALUES(?,?,'report_portal_opened','cliente autenticado')").bind(crypto.randomUUID(),access.order_id).run();
   return reply({reports:rows.results.map(r=>({...ownerReport(JSON.parse(r.content_json),evidence),releasedAt:r.released_at}))});
  }
  if(request.method!=='POST')return reply({error:'Método no permitido.'},405);
@@ -56,11 +58,11 @@ export async function onRequest({request,env}){
   return reply({ok:true,count:files.length});
  }
  if(body.action==='reviewSource'&&release){
-  const row=await db.prepare('SELECT reference,revision,content_json,executive_html FROM client_reports WHERE order_id=? AND reference=?').bind(orderId,text(body.reference,80)).first();
+  const row=await db.prepare('SELECT order_id,reference,revision,content_json,executive_html FROM client_reports WHERE order_id=? AND reference=?').bind(orderId,text(body.reference,80)).first();
   if(!row)return reply({error:'Supervisión debe preparar el informe aprobado en Audit antes de la revisión comercial.'},409);
   const sourceDigest=await digest(row.content_json+'\n'+row.executive_html);
   if(body.sourceDigest&&body.sourceDigest!==sourceDigest)return reply({error:'El informe de Supervisión cambió. Actualizá el documento y solicitá nuevamente la aprobación comercial.'},409);
-  if(body.format==='html')return new Response(renderOwnerDocument(JSON.parse(row.content_json)),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}});
+  if(body.format==='html')return new Response(await clientDocument(db,env,row,null,actor),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}});
   const report=JSON.parse(row.content_json);
   return reply({source:'audit-client-portal',orderId,reference:row.reference,revision:row.revision,scope:report.scope,score:report.score,sourceDigest});
  }
@@ -69,9 +71,10 @@ export async function onRequest({request,env}){
   const html=text(body.executiveHtml,300000);if(!hasEightExecutivePages(html))return reply({error:'El informe ejecutivo debe contener ocho páginas.'},400);
   const old=await db.prepare('SELECT reference,revision,content_json,released_at FROM client_reports WHERE order_id=?').bind(orderId).first();
   const content=JSON.stringify(report);
-  if(old?.content_json===content)return reply({ok:true,duplicate:true});
+  const identity=db.prepare('INSERT OR IGNORE INTO client_report_keys(order_id,audit_reference) SELECT order_id,? FROM client_reports WHERE order_id=? AND reference=?').bind(auditReference(body.report,html),orderId,report.reference);
+  if(old?.content_json===content){await identity.run();return reply({ok:true,duplicate:true});}
   if(old&&(old.released_at||old.reference!==report.reference||old.revision>report.revision))return reply({error:'El informe entregado está congelado o la revisión no coincide.'},409);
-  await db.batch([db.prepare("INSERT INTO client_reports(order_id,reference,revision,content_json,executive_html) VALUES(?,?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET content_json=excluded.content_json,executive_html=excluded.executive_html,revision=excluded.revision,prepared_at=CURRENT_TIMESTAMP WHERE client_reports.released_at IS NULL AND client_reports.reference=excluded.reference AND client_reports.revision<=excluded.revision").bind(orderId,report.reference,report.revision,content,html),db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) SELECT ?,?,'prepared',? WHERE changes()=1").bind(crypto.randomUUID(),orderId,actor)]);
+  await db.batch([db.prepare("INSERT INTO client_reports(order_id,reference,revision,content_json,executive_html) VALUES(?,?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET content_json=excluded.content_json,executive_html=excluded.executive_html,revision=excluded.revision,prepared_at=CURRENT_TIMESTAMP WHERE client_reports.released_at IS NULL AND client_reports.reference=excluded.reference AND client_reports.revision<=excluded.revision").bind(orderId,report.reference,report.revision,content,html),db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) SELECT ?,?,'prepared',? WHERE changes()=1").bind(crypto.randomUUID(),orderId,actor),identity]);
   return reply({ok:true});
  }
  if(body.action==='release'&&release){
@@ -85,11 +88,12 @@ export async function onRequest({request,env}){
   const result=await db.batch([
    db.prepare("UPDATE client_reports SET client_id=?,released_at=COALESCE(released_at,CURRENT_TIMESTAMP),released_by=? WHERE order_id=? AND reference=? AND (client_id IS NULL OR client_id=?) AND (? IS NULL OR (content_json=? AND executive_html=?))").bind(clientId,actor,orderId,reference,clientId,source?1:null,source?.content_json||null,source?.executive_html||null),
    db.prepare("INSERT OR IGNORE INTO client_access(token_hash,client_id,expires_at,created_by) SELECT ?,?,datetime('now','+90 days'),? WHERE changes()=1").bind(tokenHash,clientId,actor),
-   db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) SELECT ?,?,'released',? WHERE changes()=1").bind(crypto.randomUUID(),orderId,actor)]);
+   db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) SELECT ?,?,'released',? WHERE changes()=1").bind(crypto.randomUUID(),orderId,actor),
+   db.prepare("UPDATE client_report_keys SET nonce=CASE WHEN grant_hash IS NOT NULL AND grant_hash<>? THEN lower(hex(randomblob(16))) ELSE nonce END,grant_hash=? WHERE order_id=? AND EXISTS(SELECT 1 FROM client_reports r JOIN client_access a ON a.client_id=r.client_id WHERE r.order_id=? AND r.reference=? AND r.client_id=? AND r.released_at IS NOT NULL AND a.token_hash=? AND a.revoked_at IS NULL AND (? IS NULL OR (r.content_json=? AND r.executive_html=?)))").bind(tokenHash,tokenHash,orderId,orderId,reference,clientId,tokenHash,source?1:null,source?.content_json||null,source?.executive_html||null)]);
   return result[0].meta.changes?reply({ok:true}):reply({error:'Audit debe preparar el informe aprobado antes de habilitar la zona del cliente.'},409);
  }
  if(body.action==='revoke'&&release&&text(body.tokenHash,64)){
-  await db.prepare('UPDATE client_access SET revoked_at=CURRENT_TIMESTAMP WHERE token_hash=? AND client_id=?').bind(body.tokenHash,body.clientId).run();return reply({ok:true});
+  await db.batch([db.prepare('UPDATE client_access SET revoked_at=CURRENT_TIMESTAMP WHERE token_hash=? AND client_id=? AND revoked_at IS NULL').bind(body.tokenHash,body.clientId),db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) SELECT ?,?,'access_revoked',? WHERE changes()=1").bind(crypto.randomUUID(),orderId,actor)]);return reply({ok:true});
  }
  return reply({error:'Tu función no permite esta acción.'},403);
 }

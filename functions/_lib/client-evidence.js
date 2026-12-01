@@ -11,12 +11,12 @@ export function normalizeEvidence(value,points){
  }
  return out;
 }
-export async function listClientEvidence(db,clientId){
- return (await db.prepare('SELECT e.order_id,r.reference,e.evidence_id,e.control_id,e.original_name,e.mime_type,e.size_bytes FROM client_evidence e JOIN client_reports r ON r.order_id=e.order_id WHERE r.client_id=? AND r.released_at IS NOT NULL').bind(clientId).all()).results;
+export async function listClientEvidence(db,clientId,orderId=null){
+ return (await db.prepare('SELECT e.order_id,r.reference,e.evidence_id,e.control_id,e.original_name,e.mime_type,e.size_bytes FROM client_evidence e JOIN client_reports r ON r.order_id=e.order_id WHERE r.client_id=? AND r.released_at IS NOT NULL AND (? IS NULL OR r.order_id=?)').bind(clientId,orderId,orderId).all()).results;
 }
-export async function serveClientEvidence(request,env,db,clientId){
+export async function serveClientEvidence(request,env,db,clientId,orderId=null){
  const params=new URL(request.url).searchParams,id=params.get('evidence'),reference=params.get('reference');
- const f=await db.prepare('SELECT e.*,r.reference FROM client_evidence e JOIN client_reports r ON r.order_id=e.order_id WHERE e.evidence_id=? AND r.reference=? AND r.client_id=? AND r.released_at IS NOT NULL').bind(id,reference,clientId).first();
+ const f=await db.prepare('SELECT e.*,r.reference FROM client_evidence e JOIN client_reports r ON r.order_id=e.order_id WHERE e.evidence_id=? AND r.reference=? AND r.client_id=? AND r.released_at IS NOT NULL AND (? IS NULL OR r.order_id=?)').bind(id,reference,clientId,orderId,orderId).first();
  if(!f)return reply('Adjunto no disponible para este acceso.',404);
  if(!env.CX_CLIENT_PUBLISH_TOKEN||env.CX_CLIENT_PUBLISH_TOKEN.length<32)return reply('Los adjuntos no están disponibles en este momento.',503);
  const url=new URL('/api',auditOrigin);url.search=new URLSearchParams({action:'clientEvidence',id:f.evidence_id,reference:f.reference,controlId:f.control_id}).toString();

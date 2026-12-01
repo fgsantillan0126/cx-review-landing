@@ -6,7 +6,7 @@ import {onRequest as purchase} from '../functions/api/report-purchase.js';
 import {recordVerifiedPayment} from '../functions/_lib/contracting-payments.js';
 import {rankingKey} from '../functions/_lib/public-ranking.js';
 function database(files){const sql=new DatabaseSync(':memory:');for(const f of files)sql.exec(fs.readFileSync(new URL('../migrations/'+f,import.meta.url),'utf8'));return {sql,prepare(q){return {args:[],bind(...args){return {...this,args}},async first(){return sql.prepare(q).get(...this.args)||null},async all(){return {results:sql.prepare(q).all(...this.args)}},async run(){return {meta:sql.prepare(q).run(...this.args)}}}},async batch(ss){sql.exec('BEGIN');try{const out=[];for(const s of ss)out.push(await s.run());sql.exec('COMMIT');return out;}catch(e){sql.exec('ROLLBACK');throw e;}}};}
-const commerce=database(['contracting-001.sql','report-purchases-001.sql']),client=database(['report-sales-001.sql']);
+const commerce=database(['contracting-001.sql','report-purchases-001.sql','report-purchases-002-history.sql']),client=database(['report-sales-001.sql']);
 const env={CXR_COMMERCE_DB:commerce,CXR_CLIENT_DB:client,CX_CLIENT_PUBLISH_TOKEN:'p'.repeat(40),CX_WEB_COMMERCIAL_TOKEN:'c'.repeat(40),CX_CONTRACTING_ENABLED:'1',CX_CONTRACTING_TEST_UNTIL:'2099-01-01',MP_ACCESS_TOKEN:'TEST',MP_WEBHOOK_SECRET:'SECRET',TURNSTILE_SITE_KEY:'SITE',TURNSTILE_SECRET_KEY:'TURN'};
 const key=await rankingKey('https://example.invalid/','2026-11-30');
 let listed=true,preferenceCount=0,wrongAmount=false,paid=false;
@@ -45,7 +45,10 @@ wrongAmount=true;assert.equal((await recordVerifiedPayment(env,'123',id)).status
 assert.equal((await recordVerifiedPayment(env,'123',id)).ok,true);assert.equal((await recordVerifiedPayment(env,'123',id)).ok,true);
 assert.equal(commerce.sql.prepare('SELECT COUNT(*) AS n FROM web_report_payment_events').get().n,1);
 const full=await(await api(null,access,'?access=1')).json();assert.equal(full.status,'paid');assert.equal(full.report.points,undefined);assert.equal(full.report.findings.length,4);assert.ok(!JSON.stringify(full).includes('PRIVATE'));
-assert.match(await(await api(null,access,'?access=1&document=1')).text(),/Approved action/);
+const purchasedDocument=await(await api(null,access,'?access=1&document=1')).text();
+assert.match(purchasedDocument,/Approved action/);
+assert.doesNotMatch(purchasedDocument,/Clave del enlace privado|Acceder al portal de clientes|<code>/);
+assert.equal(commerce.sql.prepare('SELECT COUNT(*) n FROM purchased_document_history').get().n,1);
 assert.equal((await api(quote)).status,409,'Redeemed code cannot be reused.');
 assert.equal(commerce.sql.prepare('SELECT COUNT(*) AS n FROM web_contract_requests').get().n,0,'Report access creates no new service request.');
 assert.equal(commerce.sql.prepare('SELECT initial_minor FROM web_report_purchases').get().initial_minor,6000000,'Client cannot override the server amount.');
