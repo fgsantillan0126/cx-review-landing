@@ -16,7 +16,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url))for(const file of pages()){
  if(!/<header\b/.test(html))continue;
  if(file===path.join(root,'clientes','index.html')&&html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0].includes('id="exit"'))html=html.replace('<main class="client-shell">','<main class="client-shell"><div class="client-session-actions"><button id="exit" hidden>Cerrar acceso</button></div>');
  html=html.replace(/<header\b[^>]*>[\s\S]*?<\/header>/,header);
- html=html.replace(/<link[^>]+href="\/assets\/site-header(?:-v[23])?\.css[^"\s]*"[^>]*>/g,'').replace(/<script[^>]+src="\/assets\/(?:js\/navigation|site-header)\.js[^"\s]*"[^>]*>\s*<\/script>/g,'');
- html=html.replace('</head>','<link rel="stylesheet" href="/assets/site-header-v3.css?v=20261201-2"><script src="/assets/site-header.js?v=20261201-2" defer></script></head>');
+ html=html.replace(/<link[^>]+href="\/assets\/site-header(?:-v[234])?\.css[^"\s]*"[^>]*>/g,'').replace(/<script[^>]+src="\/assets\/(?:js\/navigation|site-header)\.js[^"\s]*"[^>]*>\s*<\/script>/g,'');
+ html=html.replace('</head>','<link rel="stylesheet" href="/assets/site-header-v4.css?v=20261201-2"><script src="/assets/site-header.js?v=20261201-2" defer></script></head>');
  fs.writeFileSync(file,html);
 }

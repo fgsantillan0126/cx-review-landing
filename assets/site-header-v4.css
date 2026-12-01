@@ -12,4 +12,4 @@
 @media(prefers-reduced-motion:reduce){.cx-site-header *{transition:none!important}}
 @media(max-width:780px){.site-header.cx-site-header{padding-inline:13px}.cx-site-header>.main-nav{gap:5px}.cx-site-header .main-nav a,.cx-site-header summary{font-size:clamp(10px,2.85vw,13px)}.cx-about-menu summary span{margin-left:1px}}
 
-@media(max-width:370px){.cx-site-header .main-nav>a{white-space:normal;text-align:center;line-height:1.2}.cx-site-header .main-nav{gap:8px}}
+@media(max-width:370px){.cx-site-header .main-nav>a{white-space:normal;text-align:center;line-height:1.2}.site-header.cx-site-header>.main-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;text-align:center}}
