@@ -18,3 +18,14 @@ for (const size of [4,5]) {
     assert.ok(!html.includes('INTERNAL_CONTROL'));
   });
 }
+import {gauge,trend} from '../functions/_lib/report-charts.js';
+test('Los indicadores respetan los extremos y la evolución usa solo observaciones previas del área',()=>{
+ const left=gauge('cx',0),right=gauge('cx',100);
+ assert.match(left,/L 16\.00 99\.00/);
+ assert.match(right,/L 184\.00 99\.00/);
+ assert.equal(trend('cx',83,'2026-12-01',[]),'');
+ const history=[{day:'2026-11-01',areas:[{key:'cx',score:72}]},{day:'2026-12-02',areas:[{key:'cx',score:99}]}];
+ const line=trend('cx',83,'2026-12-01',history);
+ assert.match(line,/72\/100/);assert.match(line,/83\/100/);assert.doesNotMatch(line,/99\/100/);
+ assert.equal(trend('operations',80,'2026-12-01',history),'');
+});

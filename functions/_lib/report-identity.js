@@ -1,3 +1,4 @@
+import {auditDay,siteLabel} from './report-charts.js';
 import {renderOwnerDocument} from './owner-document.js';
 
 export function auditReference(report,html){
@@ -27,5 +28,23 @@ export async function clientDocument(db,env,row,grantHash,reviewer=null){
   db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) VALUES(?,?,?,?)").bind(crypto.randomUUID(),row.order_id,reviewer?'document_reviewed':'document_opened',reviewer||'cliente autenticado')
  ]);
  const identity=await db.prepare('SELECT nonce,audit_reference FROM client_report_keys WHERE order_id=?').bind(row.order_id).first();
- return renderOwnerDocument(report,{audit:identity.audit_reference,code:await reportCode(env,identity.nonce)});
+ const contractId=/^web-order:([a-f0-9-]{36}):\d+$/i.exec(row.order_id)?.[1] || row.order_id;
+ const site=report.storeUrl || (env.CXR_COMMERCE_DB && (await env.CXR_COMMERCE_DB.prepare("SELECT json_extract(request_json,'$.storeUrl') url FROM web_contract_requests WHERE id=?").bind(contractId).first())?.url);
+ const day=auditDay(report.auditDate,identity.audit_reference);
+ const history=[];
+ if(day){
+  const prior=await db.prepare(`SELECT json_extract(r.content_json,'$.areas') areas,
+    json_extract(r.content_json,'$.auditDate') day,json_extract(r.content_json,'$.storeUrl') site,
+    COALESCE(k.audit_reference,substr(r.executive_html,instr(r.executive_html,'<title>AUD-')+7,21)) audit
+    FROM client_reports current JOIN client_reports r ON r.client_id=current.client_id
+    LEFT JOIN client_report_keys k ON k.order_id=r.order_id
+    WHERE current.order_id=? AND r.released_at IS NOT NULL AND r.order_id<>current.order_id
+    AND r.released_at<=current.released_at AND json_extract(r.content_json,'$.storeName')=? ORDER BY r.released_at,r.order_id`).bind(row.order_id,report.storeName).all();
+  for(const r of prior.results){
+   const previousDay=auditDay(r.day,r.audit);
+   if(previousDay && previousDay<=day && !(site && r.site && siteLabel(site)!==siteLabel(r.site)))history.push({day:previousDay,areas:JSON.parse(r.areas)});
+  }
+  history.sort((a,b)=>a.day.localeCompare(b.day));
+ }
+ return renderOwnerDocument(report,{audit:identity.audit_reference,url:site,date:day,history,code:await reportCode(env,identity.nonce)});
 }

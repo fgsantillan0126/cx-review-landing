@@ -1,3 +1,4 @@
+import {auditReference} from '../_lib/report-identity.js';
 import {renderOwnerDocument} from '../_lib/owner-document.js';
 import {ownerReport} from '../_lib/owner-report.js';
 import {digest} from './client-area.js';
@@ -38,10 +39,11 @@ async function handle(request,env){
    let purchase=await db.prepare('SELECT id,status,edition,ranking_key,payment_id FROM web_report_purchases WHERE access_hash=?').bind(await digest(auth)).first();if(!purchase)return reply({error:'Acceso no disponible.'},404);
    let verification;if(purchase.status==='awaiting_payment'){verification=await reconcileOrderPayment(env,purchase.id);purchase=await db.prepare('SELECT id,status,edition,ranking_key,payment_id FROM web_report_purchases WHERE access_hash=?').bind(await digest(auth)).first();}
    if(purchase.status!=='paid')return reply({status:purchase.status,verification});
-   const edition=await env.CXR_CLIENT_DB.prepare('SELECT content_json,executive_html FROM ranking_report_editions WHERE edition=?').bind(purchase.edition).first();if(!edition)return reply({error:'Informe pendiente de recuperación. No vuelvas a pagar.'},503);
+   const edition=await env.CXR_CLIENT_DB.prepare('SELECT content_json,executive_html,store_url,audit_date FROM ranking_report_editions WHERE edition=?').bind(purchase.edition).first();if(!edition)return reply({error:'Informe pendiente de recuperación. No vuelvas a pagar.'},503);
    if(url.searchParams.has('document')){
+    const source=JSON.parse(edition.content_json);
     await db.prepare('INSERT INTO purchased_document_history(id,purchase_id,edition) VALUES(?,?,?)').bind(crypto.randomUUID(),purchase.id,purchase.edition).run();
-    return new Response(renderOwnerDocument(JSON.parse(edition.content_json),{purchase:true}),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}});
+    return new Response(renderOwnerDocument(source,{purchase:true,url:edition.store_url,date:edition.audit_date,audit:auditReference(source,edition.executive_html)}),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}});
    }
    return reply({status:'paid',report:ownerReport(JSON.parse(edition.content_json))});
   }
