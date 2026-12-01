@@ -1,0 +1,170 @@
+[
+  {
+    "label": "Inicio",
+    "url": "/",
+    "fields": [
+      {
+        "key": "home.title",
+        "value": "Auditoría independiente para tiendas online",
+        "label": "Título",
+        "max": 110
+      },
+      {
+        "key": "home.intro",
+        "value": "Evaluamos tu e-commerce como lo recorre un cliente. Identificamos riesgos, fricciones y mejoras prioritarias con evidencia verificable.",
+        "label": "Introducción",
+        "max": 520
+      },
+      {
+        "key": "home.scopeTitle",
+        "value": "Qué evaluamos",
+        "label": "Título del alcance",
+        "max": 110
+      },
+      {
+        "key": "home.linksTitle",
+        "value": "Explorá CX-Review",
+        "label": "Título de accesos",
+        "max": 110
+      },
+      {
+        "key": "home.plans",
+        "value": "Auditoría puntual y monitoreo continuo.",
+        "label": "Resumen de planes",
+        "max": 520
+      },
+      {
+        "key": "home.ranking",
+        "value": "Consultá puntajes y resultados publicados.",
+        "label": "Resumen del ranking",
+        "max": 520
+      },
+      {
+        "key": "home.clients",
+        "value": "Accedé a tus informes y su evolución.",
+        "label": "Resumen de la zona de clientes",
+        "max": 520
+      }
+    ]
+  },
+  {
+    "label": "Planes",
+    "url": "/planes/",
+    "fields": [
+      {
+        "key": "plans.title",
+        "value": "Nuestros planes",
+        "label": "Título",
+        "max": 110
+      },
+      {
+        "key": "plans.intro",
+        "value": "Elegí una auditoría puntual o un plan de monitoreo continuo.",
+        "label": "Introducción",
+        "max": 520
+      },
+      {
+        "key": "plans.monitoring",
+        "value": "Dos auditorías por mes para medir la evolución de tu tienda.",
+        "label": "Descripción del monitoreo",
+        "max": 520
+      }
+    ]
+  },
+  {
+    "label": "Ranking",
+    "url": "/ranking/",
+    "fields": [
+      {
+        "key": "ranking.title",
+        "value": "Ranking de tiendas",
+        "label": "Título",
+        "max": 110
+      },
+      {
+        "key": "ranking.intro",
+        "value": "Puntajes de tiendas online auditadas por CX-Review. Seleccioná «Ver resultados» para consultar el informe de una tienda.",
+        "label": "Introducción",
+        "max": 520
+      }
+    ]
+  },
+  {
+    "label": "Zona de clientes",
+    "url": "/clientes/",
+    "fields": [
+      {
+        "key": "clients.title",
+        "value": "Zona de clientes",
+        "label": "Título",
+        "max": 110
+      },
+      {
+        "key": "clients.intro",
+        "value": "Usá el enlace privado que te compartió tu ejecutivo o ingresá tu clave de acceso.",
+        "label": "Instrucciones de acceso",
+        "max": 520
+      }
+    ]
+  },
+  {
+    "label": "Quiénes somos y CV",
+    "url": "/nosotros/",
+    "fields": [
+      {
+        "key": "about.title",
+        "value": "Quiénes somos",
+        "label": "Título",
+        "max": 110
+      },
+      {
+        "key": "about.intro",
+        "value": "CX-Review es un equipo independiente especializado en auditoría de comercio electrónico.",
+        "label": "Presentación",
+        "max": 520
+      },
+      {
+        "key": "about.approachTitle",
+        "value": "Cómo trabajamos",
+        "label": "Título del enfoque",
+        "max": 110
+      },
+      {
+        "key": "about.approach",
+        "value": "Revisamos la tienda desde la perspectiva del cliente y documentamos cada hallazgo con evidencia. El informe ordena las mejoras según su impacto y prioridad.",
+        "label": "Descripción del enfoque",
+        "max": 520
+      },
+      {
+        "key": "careers.title",
+        "value": "Trabajá con nosotros",
+        "label": "Título de postulaciones",
+        "max": 110
+      },
+      {
+        "key": "careers.intro",
+        "value": "Recibimos postulaciones para auditoría, operaciones, tecnología y otras áreas del equipo.",
+        "label": "Introducción a postulaciones",
+        "max": 520
+      }
+    ]
+  },
+  {
+    "label": "Contacto",
+    "url": "/contacto/",
+    "fields": [
+      {
+        "key": "contact.title",
+        "value": "Contacto",
+        "label": "Título",
+        "max": 110
+      },
+      {
+        "key": "contact.intro",
+        "value": "Contanos sobre tu tienda o el proceso que querés evaluar.",
+        "label": "Introducción",
+        "max": 520
+      }
+    ]
+  }
+]

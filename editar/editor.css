@@ -1,0 +1,16 @@
+.editor-shell { padding-block:34px 60px; max-width:880px; color:#0b2545; }
+.editor-shell h1 { font:700 clamp(1.8rem,5vw,2.7rem)/1.1 system-ui,sans-serif; }
+#editor-status { min-height:28px; margin-block:10px; }
+#editor-pages { display:flex; gap:8px; flex-wrap:wrap; padding-bottom:16px; border-bottom:1px solid #d6e2ed; }
+.editor-shell button { font:inherit; cursor:pointer; padding:8px 13px; border:1px solid #bfd1e2; border-radius:4px; background:white; color:#0b2545; }
+.editor-shell button[aria-pressed="true"],#editor-publish { background:#105aaa; color:white; border-color:#105aaa; }
+.editor-shell button:disabled { opacity:.55; cursor:default; }
+.editor-heading { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; padding:22px 0 12px; }
+.editor-heading a { text-decoration:underline; }
+#editor-fields { display:grid; gap:14px; }
+#editor-fields label,.editor-actions label { display:block; font-weight:650; }
+#editor-fields textarea,.editor-actions input { display:block; width:100%; padding:10px 12px; margin-top:4px; border:1px solid #bfd1e2; border-radius:4px; background:white; font:inherit; color:inherit; }
+#editor-fields textarea { resize:vertical; }
+.editor-actions { display:flex; flex-wrap:wrap; align-items:end; gap:10px; padding-top:18px; }
+.editor-actions label { width:100%; }
+.editor-actions input { width:min(100%,330px); margin:0; }
