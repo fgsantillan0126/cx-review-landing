@@ -48,7 +48,11 @@ async function handle(request,env){
    return reply({status:'paid',report:ownerReport(JSON.parse(edition.content_json))});
   }
   const key=url.searchParams.get('report');if(!validKey(key))return reply({error:'Informe no disponible.'},404);
-  const item=await available(env,key);if(!item)return reply({error:'Este informe todavía no está disponible para compra.'},404);
+  const stores=await publishedStores(env);
+   const store=stores.find(s=>s.key===key);
+   if(!store)return reply({error:'Esta evaluación ya no figura en el ranking público.'},404);
+   const item=await available(env,key,[store]);
+   if(!item)return reply({store,reportAvailable:false,checkoutEnabled:false});
   return reply({store:item.store,priceMinor:8000000,checkoutEnabled:saleEnabled(env),testMode:env.CXR_WORKSPACE_MODE!=='production',turnstileSiteKey:env.TURNSTILE_SITE_KEY||''});
  }
  if(request.method!=='POST')return reply({error:'Método no permitido.'},405);

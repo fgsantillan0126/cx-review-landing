@@ -24,6 +24,8 @@ const html='<!doctype html><html><body>'+Array.from({length:8},(_,i)=>'<section 
 const prep={actor:'supervisor',url:'https://example.invalid/',date:'2026-11-30',firstPublic:true,report,executiveHtml:html};
 const req=(body,auth='',query='')=>new Request('https://cx-review.com.ar/api/report-purchase'+query,{method:body?'POST':'GET',headers:{origin:'https://cx-review.com.ar',authorization:'Bearer '+auth,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});
 const api=(body,auth='',query='')=>purchase({request:req(body,auth,query),env});
+const beforeEdition=await(await api(null,'','?report='+key)).json();
+assert.equal(beforeEdition.store.score,50);assert.equal(beforeEdition.reportAvailable,false);assert.equal(beforeEdition.checkoutEnabled,false);
 assert.equal((await prepareReport({request:req(prep),env})).status,401);
 listed=false;assert.equal((await prepareReport({request:req(prep,env.CX_CLIENT_PUBLISH_TOKEN),env})).status,409);listed=true;
 assert.equal((await prepareReport({request:req(prep,env.CX_CLIENT_PUBLISH_TOKEN),env})).status,200);

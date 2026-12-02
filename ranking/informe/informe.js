@@ -10,7 +10,9 @@ async function load(){try{
   $('status').textContent='Acceso habilitado.';$('unlocked').hidden=false;$('title').textContent=d.report.storeName;$('description').textContent=d.report.score.toLocaleString('es-AR')+' / 100';$('summary').textContent=d.report.summary;$('points').replaceChildren();
   for(const f of d.report.findings){const article=node('article','');article.append(node('strong',f.priority),node('p',f.evaluation));if(f.location)article.append(node('p',f.location));if(f.impact)article.append(node('p',f.impact));article.append(node('h3','Acción recomendada'),node('p',f.action));$('points').append(article);}return;
  }
- $('title').textContent=d.store.name;$('description').textContent=d.store.url+' · '+d.store.score.toLocaleString('es-AR')+'/100 · Evaluación del '+d.store.date.split('-').reverse().join('/');$('price').textContent='$80.000 · pago único';$('purchase').hidden=false;enabled=d.checkoutEnabled;$('pay').disabled=!enabled;
+ $('title').textContent=d.store.name;$('description').textContent=d.store.url+' · '+d.store.score.toLocaleString('es-AR')+'/100 · Evaluación del '+d.store.date.split('-').reverse().join('/');
+ if(d.reportAvailable===false){$('status').textContent='El informe completo todavía no está disponible.';return;}
+ $('price').textContent='$80.000 · pago único';$('purchase').hidden=false;enabled=d.checkoutEnabled;$('pay').disabled=!enabled;
  $('status').textContent=enabled?(d.testMode?'PRUEBA DE DESARROLLO · Solo cuentas y tarjetas TEST. Sin contratación real.':'El pago desbloquea el informe completo de esta evaluación.'):'Podés preparar tus datos. El pago online todavía no está habilitado.';
  if(enabled&&d.turnstileSiteKey){$('turnstile').dataset.sitekey=d.turnstileSiteKey;const s=document.createElement('script');s.src='https://challenges.cloudflare.com/turnstile/v0/api.js';s.async=true;s.defer=true;document.head.append(s);}
  }catch(e){$('status').textContent=e.message||'No pudimos cargar el informe.';}}
