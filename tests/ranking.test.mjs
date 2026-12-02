@@ -14,4 +14,5 @@ assert.deepEqual(Object.keys(result.stores[1]).sort(),['date','key','name','scor
 assert.ok(!JSON.stringify(result).includes('PRIVATE'));assert.ok(!JSON.stringify(result).includes('private@example.invalid'));
 payload={stores:null};assert.equal((await api()).status,503);unavailable=true;assert.equal((await api()).status,503);
 workspace='production';unavailable=false;payload={stores:[]};assert.equal((await api()).status,200);
+assert.equal((await onRequestGet({env:{}})).status,200,'An unset mode must read the operational ranking.');
 console.log('PASS public ranking: explicit workspace source, empty state, score ordering, safe URLs, complete areas, bounded scores, private field exclusion and unavailable source.');

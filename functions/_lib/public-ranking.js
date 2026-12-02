@@ -1,7 +1,7 @@
 import {digest} from '../api/client-area.js';
 export const rankingKey=(url,date)=>digest(new URL(url).href+'\n'+date);
 export async function publishedStores(env){
- const origin=env.CXR_WORKSPACE_MODE==='production'?'https://cx-operational-relay.fgsantillan0126.workers.dev':'https://cx-manager-order-relay.fgsantillan0126.workers.dev';
+ const origin=env.CXR_WORKSPACE_MODE==='development'?'https://cx-manager-order-relay.fgsantillan0126.workers.dev':'https://cx-operational-relay.fgsantillan0126.workers.dev';
  const response=await fetch(origin+'/ranking/v1',{signal:AbortSignal.timeout(8000)});
  if(!response.ok)throw Error('Ranking no disponible');
  const data=await response.json();if(!Array.isArray(data.stores))throw Error('Ranking inválido');
