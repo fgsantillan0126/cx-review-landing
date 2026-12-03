@@ -101,7 +101,7 @@
       },
       {
         "key": "clients.intro",
-        "value": "Usá el enlace privado que te compartió tu ejecutivo o ingresá tu clave de acceso.",
+        "value": "Ingresá con el correo que registraste para recibir el informe y la clave de su última página.",
         "label": "Instrucciones de acceso",
         "max": 520
       }

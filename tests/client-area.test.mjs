@@ -3,8 +3,10 @@ const sql=new DatabaseSync(':memory:');sql.exec(fs.readFileSync(new URL('../migr
 sql.exec(fs.readFileSync(new URL('../migrations/client-area-002-evidence.sql',import.meta.url),'utf8'));
 sql.exec(fs.readFileSync(new URL('../migrations/client-area-003-report-keys.sql',import.meta.url),'utf8'));
 const db={prepare(q){return {args:[],bind(...args){return {...this,args}},async first(){return sql.prepare(q).get(...this.args)||null},async all(){return {results:sql.prepare(q).all(...this.args)}},async run(){return {meta:sql.prepare(q).run(...this.args)}}}},async batch(ss){sql.exec('BEGIN');try{const out=[];for(const s of ss)out.push(await s.run());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}};
-const env={CXR_CLIENT_DB:db,CX_CLIENT_PUBLISH_TOKEN:'p'.repeat(40),CX_CLIENT_RELEASE_TOKEN:'r'.repeat(40)};
-const api=(body,key='',query='')=>onRequest({env,request:new Request('https://cx-review.com.ar/api/client-area'+query,{method:body?'POST':'GET',headers:{authorization:'Bearer '+key,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})});
+sql.exec("CREATE TABLE web_contract_requests(id TEXT PRIMARY KEY,payment_id TEXT,status TEXT,request_json TEXT);");
+for(const id of ['order-a','order-b'])sql.prepare("INSERT INTO web_contract_requests VALUES(?, 'test-payment','approved',?)").run(id,JSON.stringify({requesterEmail:'cliente@example.invalid',billingEmail:'factura@example.invalid'}));
+const env={CXR_COMMERCE_DB:db,CXR_CLIENT_DB:db,CX_CLIENT_PUBLISH_TOKEN:'p'.repeat(40),CX_CLIENT_RELEASE_TOKEN:'r'.repeat(40)};
+const api=(body,key='',query='',email='cliente@example.invalid')=>onRequest({env,request:new Request('https://cx-review.com.ar/api/client-area'+query,{method:body?'POST':'GET',headers:{'x-client-email':email,authorization:'Bearer '+key,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})});
 const report={auditReference:'AUD-20261201-FIXTURE1',reference:'QA-A',storeName:'Synthetic',scope:80,score:50,revision:1,areas:['compliance','cx','commercial','technology'].map(key=>({key,score:50})),points:Array.from({length:80},(_,i)=>({id:'ID'+i,number:i+1,area:['compliance','cx','commercial','technology'][Math.floor(i/20)],level:3,title:'INTERNAL_CONTROL',severity:'Alto',evaluation:'Exact evaluation',action:'Exact recommendation',observation:'Synthetic only'}))};
 const html='<!doctype html><html><head><style>.page[data-page="8"]{break-after:auto}</style></head><body>'+Array.from({length:8},(_,i)=>'<section class="page" data-page="'+(i+1)+'"></section>').join('')+'</body></html>';
 assert.equal((html.match(/data-page="/g)||[]).length,9,'The real print stylesheet also contains a page marker.');
@@ -37,6 +39,12 @@ assert.equal((await api({...prepare,orderId:'invalid',report:{...report,points:r
 const doc=await(await api(null,'a'.repeat(64),'?document=QA-A')).text();
 const code=doc.match(/<code>([0-9a-f]{64})<\/code>/)[1];
 assert.equal(code,pendingCode);
+for(const candidate of [code,'a'.repeat(64)]){
+ for(const path of ['', '?document=QA-A','?reference=QA-A&evidence=test']){
+  for(const wrong of ['', 'factura@example.invalid'])assert.equal((await api(null,candidate,path,wrong)).status,401);
+ }
+ assert.equal((await api(null,candidate,'',' CLIENTE@example.invalid ')).status,200);
+}
 assert.match(doc,/AUD-20261201-FIXTURE1/);
 assert.equal((await api(null,code)).status,200);
 assert.equal((await api(null,code,'?document=OTHER')).status,404);

@@ -2,13 +2,13 @@ import {gauge} from '/assets/report-charts.js';
 const names={compliance:'Compliance y Cumplimiento',cx:'Customer Experience',commercial:'Calidad Comercial',operations:'Operaciones E-commerce',technology:'Tecnología y Performance'};
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text,...(cls?{className:cls}:{})});
 const format=new Intl.NumberFormat('es-AR',{maximumFractionDigits:1,minimumFractionDigits:1});
-let token='',reports=[],selected=null;
+let email='',token='',reports=[],selected=null;
 const evidenceUrls=new Set();
 function clearEvidence(){for(const url of evidenceUrls)URL.revokeObjectURL(url);evidenceUrls.clear();}
 function evidencePanel(point,body){if(!point.evidence?.length)return;body.append(node('h3','Evidencias compartidas'));for(const file of point.evidence){const box=node('div','','client-evidence'),button=node('button','Ver '+(file.mimeType==='application/pdf'?'PDF':'imagen')+' · '+file.name),preview=node('div','','evidence-preview');button.type='button';button.addEventListener('click',async()=>{if(preview.childElementCount){preview.replaceChildren();return;}const accessAtStart=token,reference=selected.reference;button.disabled=true;try{const res=await api('?reference='+encodeURIComponent(reference)+'&evidence='+encodeURIComponent(file.id));const blob=await res.blob();if(blob.size>8*1024*1024||blob.type!==file.mimeType)throw Error('No se pudo validar el adjunto.');if(!box.isConnected||token!==accessAtStart||selected?.reference!==reference)return;const url=URL.createObjectURL(blob);evidenceUrls.add(url);const media=document.createElement(file.mimeType==='application/pdf'?'iframe':'img');media.src=url;if(media.tagName==='IMG')media.alt=file.name;else media.title='Evidencia PDF: '+file.name;const download=node('a','Descargar '+file.name);download.href=url;download.download=file.name;preview.replaceChildren(media,download);}catch(e){if(box.isConnected&&token===accessAtStart)preview.replaceChildren(node('p',e.message,'muted'));}finally{button.disabled=false;}});box.append(button,node('p',Math.ceil(file.size/1024)+' KB · Archivo compartido por Supervisión','muted'),preview);body.append(box);}}
 
 function message(value){$('status').textContent=value;}
-async function api(query=''){const response=await fetch('/api/client-area'+query,{headers:{authorization:'Bearer '+token},cache:'no-store'});if(!response.ok){const d=await response.json().catch(()=>null);throw Error(d?.error||'No se pudo consultar tu información.');}return response;}
+async function api(query=''){const response=await fetch('/api/client-area'+query,{headers:{authorization:'Bearer '+token,'x-client-email':email},cache:'no-store'});if(!response.ok){const d=await response.json().catch(()=>null);throw Error(d?.error||'No se pudo consultar tu información.');}return response;}
 
 function titleBlock(title,body,target){
  target.append(node('h3',title),node('p',body));
@@ -79,8 +79,8 @@ $('access-key').addEventListener('paste',e=>{
  const pasted=e.clipboardData?.getData('text').replace(/\s/g,'');
  if(pasted && /^[a-f0-9]{64}$/.test(pasted)){e.preventDefault();$('access-key').value=pasted;}
 });
-$('access-form').addEventListener('submit',e=>{e.preventDefault();token=$('access-key').value.trim();$('access-key').value='';void load();});
+$('access-form').addEventListener('submit',e=>{e.preventDefault();email=$('access-email').value.trim().toLowerCase();token=$('access-key').value.trim();$('access-key').value='';void load();});
 $('refresh').addEventListener('click',()=>void load());$('report-select').addEventListener('change',render);
-$('exit').addEventListener('click',()=>{++loadNumber;clearEvidence();token='';reports=[];selected=null;$('workspace').hidden=true;$('access').hidden=false;$('exit').hidden=true;for(const id of ['panel','tabs','client-name','report-date','report-select'])$(id).replaceChildren();message('Acceso cerrado.');});
+$('exit').addEventListener('click',()=>{++loadNumber;clearEvidence();token='';email='';$('access-email').value='';reports=[];selected=null;$('workspace').hidden=true;$('access').hidden=false;$('exit').hidden=true;for(const id of ['panel','tabs','client-name','report-date','report-select'])$(id).replaceChildren();message('Acceso cerrado.');});
 $('document').addEventListener('click',async()=>{if(!selected)return;const tab=window.open('about:blank','_blank');if(!tab){message('Permití abrir la pestaña del informe para continuar.');return;}try{const res=await api('?document='+encodeURIComponent(selected.reference));const html=await res.text(),blob=new Blob([html],{type:'text/html'}),url=URL.createObjectURL(blob);tab.location.href=url;setTimeout(()=>URL.revokeObjectURL(url),120000);}catch(e){tab.close();message(e.message);}});
-const fragment=new URLSearchParams(location.hash.slice(1)),key=fragment.get('access');if(key&&/^[a-f0-9]{64}$/.test(key)){token=key;history.replaceState(null,'',location.pathname);void load();}
+const fragment=new URLSearchParams(location.hash.slice(1)),key=fragment.get('access');if(key&&/^[a-f0-9]{64}$/.test(key)){$('access-key').value=key;history.replaceState(null,'',location.pathname);$('access-email').focus();}

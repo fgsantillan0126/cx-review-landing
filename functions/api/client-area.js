@@ -29,10 +29,19 @@ export async function onRequest({request,env}){
  const db=env.CXR_CLIENT_DB;if(!db)return reply({error:'La zona de clientes todavía no está habilitada.'},503);
  const bearer=request.headers.get('authorization')?.replace(/^Bearer /,'')||'';
  if(request.method==='GET'){
-  if(!/^[a-f0-9]{64}$/.test(bearer))return reply({error:'Ingresá con el enlace privado que te compartió tu ejecutivo.'},401);
+  const denied=()=>reply({error:'El correo y la clave no corresponden a un informe disponible.'},401);
+  const email=(request.headers.get('x-client-email')||'').trim().toLowerCase();
+  if(!/^[a-f0-9]{64}$/.test(bearer)||!email||email.length>160)return denied();
   const hash=await digest(bearer);
-  const access=await db.prepare("SELECT client_id FROM client_access WHERE token_hash=? AND revoked_at IS NULL AND julianday(expires_at)>julianday('now')").bind(hash).first() || await scopedGrant(db,env,bearer);
-  if(!access)return reply({error:'El acceso no está disponible o venció. Pedí un nuevo enlace a tu ejecutivo.'},401);
+  const access=await scopedGrant(db,env,bearer) || await db.prepare(
+    "SELECT r.client_id,r.order_id FROM client_access a JOIN client_report_keys k ON k.grant_hash=a.token_hash JOIN client_reports r ON r.order_id=k.order_id AND r.client_id=a.client_id WHERE a.token_hash=? AND a.revoked_at IS NULL AND julianday(a.expires_at)>julianday('now') AND r.released_at IS NOT NULL"
+  ).bind(hash).first();
+  if(!access)return denied();
+  const purchaseId=/^web-order:([a-f0-9-]{36}):\d+$/i.exec(access.order_id)?.[1] || access.order_id;
+  const recipient=await env.CXR_COMMERCE_DB.prepare(
+    "SELECT 1 FROM web_contract_requests WHERE id=? AND payment_id IS NOT NULL AND status IN ('approved','paid_review') AND lower(trim(json_extract(request_json,'$.requesterEmail')))=?"
+  ).bind(purchaseId,email).first();
+  if(!recipient)return denied();
   if(new URL(request.url).searchParams.has('evidence'))return serveClientEvidence(request,env,db,access.client_id,access.order_id||null);
   const document=new URL(request.url).searchParams.get('document');
   if(document){const row=await db.prepare('SELECT order_id,content_json,executive_html FROM client_reports WHERE reference=? AND client_id=? AND released_at IS NOT NULL AND (? IS NULL OR order_id=?)').bind(document,access.client_id,access.order_id||null,access.order_id||null).first();return row?new Response(await clientDocument(db,env,row,access.order_id?null:hash),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}}):reply({error:'Informe no disponible.'},404);}
