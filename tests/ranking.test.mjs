@@ -24,4 +24,5 @@ assert.equal((await decide('publish',1)).status,409);assert.equal((await decide(
 assert.equal(db.sql.prepare('select count(*) n from ranking_publication_events').get().n,14);
 assert.equal((await (await pub(null,env.CX_WEB_COMMERCIAL_TOKEN)).json()).contacts.length,1);
 assert.equal((await pub({id:'ana@example.invalid',actor:'comercial',action:'withdraw'},env.CX_WEB_COMMERCIAL_TOKEN)).status,200);assert.equal((await read(result.headers.get('set-cookie').split(';')[0])).unlocked,false);assert.equal((await (await pub(null,env.CX_WEB_COMMERCIAL_TOKEN)).json()).contacts.length,0);
+await pub({...candidate,id:'latest',url:'https://tienda1.ar',approvedAt:'2026-12-04 09:00:00'},env.CX_CLIENT_PUBLISH_TOKEN);assert.equal((await read()).total,12);const latest=await (await pub(null,env.CX_WEB_COMMERCIAL_TOKEN)).json();assert.ok(latest.entries.some(e=>e.id==='latest'));assert.ok(!latest.entries.some(e=>e.id==='r1'));
 console.log('PASS publication, permissions, exclusion, top 10 gate, consent, manual override and history');

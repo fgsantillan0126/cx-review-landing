@@ -7,7 +7,7 @@ export async function onRequest({request,env}){
  const db=env.CXR_COMMERCE_DB;
  if(manager&&request.method==='GET'){
   const [entries,history,contacts]=await Promise.all([
-   db.prepare("SELECT id,name,url,approved_at,score,state,version FROM ranking_publications ORDER BY approved_at DESC,id").all(),
+   db.prepare("SELECT id,name,url,approved_at,score,state,version FROM ranking_publications r WHERE NOT EXISTS(SELECT 1 FROM ranking_publications newer WHERE newer.host=r.host AND (newer.approved_at,newer.id)>(r.approved_at,r.id)) ORDER BY approved_at DESC,id").all(),
    db.prepare("SELECT entry_id,state,actor,occurred_at FROM ranking_publication_events ORDER BY seq DESC LIMIT 200").all(),
    db.prepare("SELECT full_name,email,phone,registered_at FROM ranking_registrations r WHERE withdrawn_at IS NULL AND id=(SELECT id FROM ranking_registrations WHERE email=r.email ORDER BY registered_at DESC,id DESC LIMIT 1) ORDER BY registered_at DESC,email").all()]);
   return reply({entries:entries.results,history:history.results,contacts:contacts.results});
