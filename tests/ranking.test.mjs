@@ -23,4 +23,5 @@ assert.equal((await decide('pause',1)).status,200);await pub({...candidate,id:'r
 assert.equal((await decide('publish',1)).status,409);assert.equal((await decide('publish',2)).status,200);assert.equal((await read()).total,12);
 assert.equal(db.sql.prepare('select count(*) n from ranking_publication_events').get().n,14);
 assert.equal((await (await pub(null,env.CX_WEB_COMMERCIAL_TOKEN)).json()).contacts.length,1);
+assert.equal((await pub({id:'ana@example.invalid',actor:'comercial',action:'withdraw'},env.CX_WEB_COMMERCIAL_TOKEN)).status,200);assert.equal((await read(result.headers.get('set-cookie').split(';')[0])).unlocked,false);assert.equal((await (await pub(null,env.CX_WEB_COMMERCIAL_TOKEN)).json()).contacts.length,0);
 console.log('PASS publication, permissions, exclusion, top 10 gate, consent, manual override and history');

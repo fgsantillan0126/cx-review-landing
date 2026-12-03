@@ -14,7 +14,12 @@ export async function onRequest({request,env}){
  }
  if(request.method!=='POST')return reply({error:'Método no permitido.'},405);
  const b=await request.json().catch(()=>null);
- if(!b||typeof b.id!=='string'||!b.id||b.id.length>100||typeof b.actor!=='string'||!b.actor||b.actor.length>120)return reply({error:'Solicitud inválida.'},400);
+ if(!b||typeof b.id!=='string'||!b.id||b.id.length>(b.action==='withdraw'?160:100)||typeof b.actor!=='string'||!b.actor||b.actor.length>120)return reply({error:'Solicitud inválida.'},400);
+ if(manager&&b.action==='withdraw'){
+  const email=b.id.trim().toLowerCase();
+  const changed=await db.batch([db.prepare('UPDATE ranking_registrations SET withdrawn_at=CURRENT_TIMESTAMP WHERE email=? AND withdrawn_at IS NULL').bind(email),db.prepare("INSERT INTO ranking_publication_events(entry_id,state,actor) SELECT ?, 'withdrawn', ? WHERE changes()>0").bind(email,b.actor)]);
+  return changed[0].meta.changes?reply({ok:true}):reply({error:'La baja ya estaba registrada.'},409);
+ }
  let statement;
  if(audit&&b.action==='approve'){
   let u;try{u=new URL(b.url)}catch{return reply({error:'Dirección inválida.'},400)}
