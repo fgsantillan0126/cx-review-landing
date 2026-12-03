@@ -1,5 +1,5 @@
 import {auditReference,scopedGrant,clientDocument} from '../_lib/report-identity.js';
-import {ownerReport} from '../_lib/owner-report.js';
+import {clientResults} from '../_lib/client-results.js';
 import {normalizeEvidence,listClientEvidence,serveClientEvidence} from '../_lib/client-evidence.js';
 const headers={'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow, noarchive','referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
 const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -36,10 +36,10 @@ export async function onRequest({request,env}){
   if(new URL(request.url).searchParams.has('evidence'))return serveClientEvidence(request,env,db,access.client_id,access.order_id||null);
   const document=new URL(request.url).searchParams.get('document');
   if(document){const row=await db.prepare('SELECT order_id,content_json,executive_html FROM client_reports WHERE reference=? AND client_id=? AND released_at IS NOT NULL AND (? IS NULL OR order_id=?)').bind(document,access.client_id,access.order_id||null,access.order_id||null).first();return row?new Response(await clientDocument(db,env,row,access.order_id?null:hash),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}}):reply({error:'Informe no disponible.'},404);}
-  const rows=await db.prepare('SELECT content_json,released_at FROM client_reports WHERE client_id=? AND released_at IS NOT NULL AND (? IS NULL OR order_id=?) ORDER BY released_at DESC,order_id').bind(access.client_id,access.order_id||null,access.order_id||null).all();
+  const rows=await db.prepare('SELECT order_id,content_json,released_at FROM client_reports WHERE client_id=? AND released_at IS NOT NULL AND (? IS NULL OR order_id=?) ORDER BY released_at DESC,order_id').bind(access.client_id,access.order_id||null,access.order_id||null).all();
   const evidence=await listClientEvidence(db,access.client_id,access.order_id||null);
   if(access.order_id)await db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) VALUES(?,?,'report_portal_opened','cliente autenticado')").bind(crypto.randomUUID(),access.order_id).run();
-  return reply({reports:rows.results.map(r=>({...ownerReport(JSON.parse(r.content_json),evidence),releasedAt:r.released_at}))});
+  return reply({reports:rows.results.map(r=>clientResults(JSON.parse(r.content_json),evidence.filter(f=>f.order_id===r.order_id),r.released_at))});
  }
  if(request.method!=='POST')return reply({error:'Método no permitido.'},405);
  if(env.CX_CLIENT_PUBLISH_TOKEN&&env.CX_CLIENT_PUBLISH_TOKEN===env.CX_CLIENT_RELEASE_TOKEN)return reply({error:'Las claves de preparación y entrega deben ser diferentes.'},503);

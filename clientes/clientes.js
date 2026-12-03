@@ -1,3 +1,4 @@
+import {gauge} from '/assets/report-charts.js';
 const names={compliance:'Compliance y Cumplimiento',cx:'Customer Experience',commercial:'Calidad Comercial',operations:'Operaciones E-commerce',technology:'Tecnología y Performance'};
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text,...(cls?{className:cls}:{})});
 const format=new Intl.NumberFormat('es-AR',{maximumFractionDigits:1,minimumFractionDigits:1});
@@ -8,34 +9,78 @@ function evidencePanel(point,body){if(!point.evidence?.length)return;body.append
 
 function message(value){$('status').textContent=value;}
 async function api(query=''){const response=await fetch('/api/client-area'+query,{headers:{authorization:'Bearer '+token},cache:'no-store'});if(!response.ok){const d=await response.json().catch(()=>null);throw Error(d?.error||'No se pudo consultar tu información.');}return response;}
-function bars(report){$('area-scores').replaceChildren();for(const area of report.areas){const row=node('div','','bar-row'),label=node('div',''),bar=node('div','','bar'),fill=node('i','');label.append(node('span',names[area.key]),node('strong',format.format(area.score)+' / 100'));fill.style.width=area.score+'%';bar.append(fill);row.append(label,bar);$('area-scores').append(row);}}
-function renderPoints() {
- clearEvidence();
- if (!selected) return;
- const query = $('search').value.trim().toLocaleLowerCase('es-AR');
- const items = selected.findings.filter(f => (!$('area').value || f.area === $('area').value) &&
-   (!$('level').value || f.priority === $('level').value) && [f.evaluation,f.location,f.action].join(' ').toLocaleLowerCase('es-AR').includes(query));
- $('points').replaceChildren();
- $('count').textContent = String(items.length);
- for (const f of items) {
-   const card = node('article','','control client-evidence');
-   card.append(node('small',names[f.area]+' · '+f.priority),node('p',f.evaluation));
-   if (f.location) card.append(node('p',f.location,'muted'));
-   if (f.impact) card.append(node('p',f.impact));
-   card.append(node('h3','Acción recomendada'),node('p',f.action));
-   $('points').append(card);
- }
- if (!items.length) $('points').append(node('p','No hay acciones para esta selección.','empty'));
- evidencePanel(selected,$('points'));
+
+function titleBlock(title,body,target){
+ target.append(node('h3',title),node('p',body));
 }
-function render(){selected=reports.find(r=>r.reference===$('report-select').value)||reports[0];if(!selected)return;$('client-name').textContent=selected.storeName;$('metrics').replaceChildren();for(const [value,label] of [[format.format(selected.score),'Puntaje / 100'],[selected.areas.length,'Áreas incluidas'],[selected.findings.length,'Acciones recomendadas']]){const box=node('div','','metric');box.append(node('strong',value),node('span',label));$('metrics').append(box);}bars(selected);$('summary').textContent=selected.summary;$('history').replaceChildren();for(const report of reports){const row=node('div','','history-row');row.append(node('span',report.reference+' · '+new Date(report.releasedAt.replace(' ','T')+'Z').toLocaleDateString('es-AR')),node('strong',format.format(report.score)+' / 100'));$('history').append(row);}$('area').replaceChildren(new Option('Todas las áreas',''));for(const a of selected.areas)$('area').append(new Option(names[a.key],a.key));renderPoints();}
-async function load(){message('Cargando tus informes…');try{reports=(await (await api()).json()).reports;$('report-select').replaceChildren();for(const r of reports)$('report-select').append(new Option(r.reference+' · '+r.storeName,r.reference));$('access').hidden=true;$('workspace').hidden=!reports.length;$('exit').hidden=false;message(reports.length?'':'Todavía no hay informes entregados para este acceso.');render();}catch(e){message(e.message);}}
+function summary(){
+ const panel=$('panel'), top=node('div','','summary-banner'),heading=node('div','');
+ heading.append(node('h2','Resumen ejecutivo'),node('strong',format.format(selected.score)+' / 100'));
+ top.append(heading);panel.append(top);
+ const cards=node('div','','gauges');
+ for(const a of selected.areas){
+   const card=node('button','','gauge-link');
+   card.innerHTML=gauge(a.key,a.score);
+   card.addEventListener('click',()=>showArea(a.key,true));cards.append(card);
+ }
+ panel.append(cards,node('h3','Prioridades de gestión'));
+ const priorities=selected.areas.flatMap(a=>a.results.map((r,i)=>({a,r,i}))).filter(x=>x.r.score<5).sort((x,y)=>Number(y.r.critical)-Number(x.r.critical)||x.r.score-y.r.score).slice(0,3);
+ const list=node('div','','priorities');for(const {a,r,i} of priorities){
+   const btn=node('button','','priority');btn.append(node('b',names[a.key]),node('span',r.action||r.finding));btn.onclick=()=>{showArea(a.key);$('result-'+i).click();$('result-'+i).focus();};list.append(btn);
+ }
+ panel.append(priorities.length?list:node('p','Sin acciones correctivas prioritarias.'));
+}
+function showArea(key,focus=false){
+ clearEvidence();
+ for(const btn of $('tabs').children)btn.setAttribute('aria-pressed',String(btn.dataset.area===key));
+ if(focus)Array.from($('tabs').children).find(b=>b.dataset.area===key)?.focus();
+ const panel=$('panel');panel.replaceChildren();
+ if(!key){summary();return;}
+ const area=selected.areas.find(a=>a.key===key);
+ const head=node('div','','area-heading');
+ head.append(node('h2',names[key]),node('b',format.format(area.score)+' / 100'));
+ const grid=node('div','','result-grid'),detail=node('aside','','detail'),body=node('div','','area-body');
+ detail.id='result-detail';let open=-1;
+ function intro(){
+   const photo=node('img','');photo.src='/assets/report-photography/'+key+'.jpg';photo.alt='';
+   detail.replaceChildren(photo,node('p',area.role));titleBlock('Qué hacer',area.do,detail);titleBlock('Qué evitar',area.avoid,detail);
+ }
+ intro();
+ for(const [i,r] of area.results.entries()){
+   const label='Resultado '+String(i+1).padStart(2,'0'),btn=node('button','','point');btn.id='result-'+i;
+   btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-controls',detail.id);
+   const snippet=node('span',r.observation||r.finding);btn.append(node('small',String(i+1).padStart(2,'0')),snippet,node('b',r.score+'/5'));
+   if(r.critical){btn.classList.add('critical');btn.setAttribute('aria-label',label+' crítico. '+snippet.textContent+' · '+r.score+' sobre 5');}
+   btn.onclick=()=>{
+     clearEvidence();if(open>=0)$('result-'+open).setAttribute('aria-expanded','false');
+     if(open===i){open=-1;intro();return;}
+     open=i;btn.setAttribute('aria-expanded','true');detail.replaceChildren(node('h3',label+' · '+r.score+'/5'+(r.critical?' · Crítico':'')));
+     titleBlock('Observación',r.observation||'Sin observación registrada.',detail);titleBlock('Hallazgo',r.finding,detail);
+     if(r.action)titleBlock('Acción recomendada',r.action,detail);
+     if(r.location){const link=node('a',r.location);link.href=r.location;link.target='_blank';link.rel='noopener noreferrer';detail.append(node('h3','Página evaluada'),link);}
+     if(r.evidence.length)evidencePanel(r,detail);else detail.append(node('p','Sin evidencia compartida.','muted'));
+     detail.scrollTop=0;
+     if(matchMedia('(max-width:760px)').matches)detail.scrollIntoView({block:'start'});
+   };grid.append(btn);
+ }
+ body.append(grid,detail);panel.append(head,body);
+}
+function render(){
+ selected=reports.find(r=>r.reference===$('report-select').value)||reports[0];if(!selected)return;
+ $('client-name').textContent=selected.storeName;$('report-date').textContent='Entrega · '+String(selected.releasedAt).slice(0,10).split('-').reverse().join('/');
+ $('tabs').replaceChildren();for(const key of ['',...selected.areas.map(a=>a.key)]){
+   const tab=node('button',key?names[key]:'Resumen ejecutivo');tab.dataset.area=key;tab.onclick=()=>showArea(key);$('tabs').append(tab);
+ }
+ showArea('');
+}
+let loadNumber=0;
+async function load(){const attempt=++loadNumber;message('Cargando tus informes…');try{const data=await (await api()).json();if(attempt!==loadNumber)return;reports=data.reports;$('report-select').replaceChildren();for(const r of reports)$('report-select').append(new Option(r.reference+' · '+r.storeName,r.reference));$('access').hidden=true;$('workspace').hidden=!reports.length;$('exit').hidden=false;message(reports.length?'':'Todavía no hay informes entregados para este acceso.');render();}catch(e){if(attempt!==loadNumber)return;clearEvidence();reports=[];selected=null;$('panel').replaceChildren();$('workspace').hidden=true;$('access').hidden=false;message(e.message);}}
 $('access-key').addEventListener('paste',e=>{
  const pasted=e.clipboardData?.getData('text').replace(/\s/g,'');
  if(pasted && /^[a-f0-9]{64}$/.test(pasted)){e.preventDefault();$('access-key').value=pasted;}
 });
 $('access-form').addEventListener('submit',e=>{e.preventDefault();token=$('access-key').value.trim();$('access-key').value='';void load();});
-$('refresh').addEventListener('click',()=>void load());$('report-select').addEventListener('change',render);for(const id of ['search','area','level'])$(id).addEventListener('input',renderPoints);
-$('exit').addEventListener('click',()=>{clearEvidence();token='';reports=[];selected=null;$('workspace').hidden=true;$('access').hidden=false;$('exit').hidden=true;for(const id of ['points','summary','history','area-scores','metrics','client-name','report-select'])$(id).replaceChildren();message('Acceso cerrado.');});
+$('refresh').addEventListener('click',()=>void load());$('report-select').addEventListener('change',render);
+$('exit').addEventListener('click',()=>{++loadNumber;clearEvidence();token='';reports=[];selected=null;$('workspace').hidden=true;$('access').hidden=false;$('exit').hidden=true;for(const id of ['panel','tabs','client-name','report-date','report-select'])$(id).replaceChildren();message('Acceso cerrado.');});
 $('document').addEventListener('click',async()=>{if(!selected)return;const tab=window.open('about:blank','_blank');if(!tab){message('Permití abrir la pestaña del informe para continuar.');return;}try{const res=await api('?document='+encodeURIComponent(selected.reference));const html=await res.text(),blob=new Blob([html],{type:'text/html'}),url=URL.createObjectURL(blob);tab.location.href=url;setTimeout(()=>URL.revokeObjectURL(url),120000);}catch(e){tab.close();message(e.message);}});
 const fragment=new URLSearchParams(location.hash.slice(1)),key=fragment.get('access');if(key&&/^[a-f0-9]{64}$/.test(key)){token=key;history.replaceState(null,'',location.pathname);void load();}

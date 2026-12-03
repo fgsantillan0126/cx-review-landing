@@ -5,7 +5,7 @@ sql.exec(fs.readFileSync(new URL('../migrations/client-area-003-report-keys.sql'
 const db={prepare(q){return {args:[],bind(...args){return {...this,args}},async first(){return sql.prepare(q).get(...this.args)||null},async all(){return {results:sql.prepare(q).all(...this.args)}},async run(){return {meta:sql.prepare(q).run(...this.args)}}}},async batch(ss){sql.exec('BEGIN');try{const out=[];for(const s of ss)out.push(await s.run());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}};
 const env={CXR_CLIENT_DB:db,CX_CLIENT_PUBLISH_TOKEN:'p'.repeat(40),CX_CLIENT_RELEASE_TOKEN:'r'.repeat(40)};
 const api=(body,key='',query='')=>onRequest({env,request:new Request('https://cx-review.com.ar/api/client-area'+query,{method:body?'POST':'GET',headers:{authorization:'Bearer '+key,'content-type':'application/json'},...(body?{body:JSON.stringify(body)}:{})})});
-const report={auditReference:'AUD-20261201-FIXTURE1',reference:'QA-A',storeName:'Synthetic',scope:80,score:50,revision:1,areas:['compliance','cx','commercial','technology'].map(key=>({key,score:50})),points:Array.from({length:80},(_,i)=>({id:'ID'+i,number:i+1,area:['compliance','cx','commercial','technology'][Math.floor(i/20)],level:3,title:'Synthetic',severity:'Alto',evaluation:'Exact evaluation',action:'Exact recommendation',observation:'Synthetic only'}))};
+const report={auditReference:'AUD-20261201-FIXTURE1',reference:'QA-A',storeName:'Synthetic',scope:80,score:50,revision:1,areas:['compliance','cx','commercial','technology'].map(key=>({key,score:50})),points:Array.from({length:80},(_,i)=>({id:'ID'+i,number:i+1,area:['compliance','cx','commercial','technology'][Math.floor(i/20)],level:3,title:'INTERNAL_CONTROL',severity:'Alto',evaluation:'Exact evaluation',action:'Exact recommendation',observation:'Synthetic only'}))};
 const html='<!doctype html><html><head><style>.page[data-page="8"]{break-after:auto}</style></head><body>'+Array.from({length:8},(_,i)=>'<section class="page" data-page="'+(i+1)+'"></section>').join('')+'</body></html>';
 assert.equal((html.match(/data-page="/g)||[]).length,9,'The real print stylesheet also contains a page marker.');
 assert.equal(hasEightExecutivePages(html),true);
@@ -29,7 +29,7 @@ assert.equal((await api(null,pendingCode)).status,401);
 const grant={action:'release',orderId:'order-a',actor:'commercial',reference:'QA-A',clientId:'client-a',tokenHash:await digest('a'.repeat(64))};
 assert.equal((await api({...grant,sourceDigest:'0'.repeat(64)},env.CX_CLIENT_RELEASE_TOKEN)).status,409);
 assert.equal((await api(grant,env.CX_CLIENT_PUBLISH_TOKEN)).status,403);assert.equal((await api(grant,env.CX_CLIENT_RELEASE_TOKEN)).status,200);
-let a=await (await api(null,'a'.repeat(64))).json();assert.equal(a.reports.length,1);assert.equal(a.reports[0].points,undefined);assert.equal(a.reports[0].findings.length,4);assert.equal(a.reports[0].findings[0].evaluation,'Exact evaluation');assert.ok(!JSON.stringify(a).includes('Synthetic only'));
+let a=await (await api(null,'a'.repeat(64))).json();assert.equal(a.reports.length,1);assert.equal(a.reports[0].points,undefined);assert.deepEqual(a.reports[0].areas.map(a=>a.results.length),[20,20,20,20]);assert.equal(a.reports[0].areas[0].results[0].finding,'Exact evaluation');assert.equal(a.reports[0].areas[0].results[0].observation,'Synthetic only');assert.ok(!JSON.stringify(a).includes('INTERNAL_CONTROL'));
 assert.equal((await api({...grant,clientId:'client-b',tokenHash:await digest('b'.repeat(64))},env.CX_CLIENT_RELEASE_TOKEN)).status,409);assert.equal((await api(null,'b'.repeat(64))).status,401);
 assert.equal((await api({...prepare,report:{...report,revision:2}},env.CX_CLIENT_PUBLISH_TOKEN)).status,409);
 assert.equal((await api(null,'a'.repeat(64),'?document=QA-A')).status,200);assert.equal((await api(null,'a'.repeat(64),'?document=OTHER')).status,404);
@@ -49,7 +49,7 @@ assert.equal((await api({...share,files:[file,file]},env.CX_CLIENT_PUBLISH_TOKEN
 assert.equal((await api(share,env.CX_CLIENT_PUBLISH_TOKEN)).status,200,'Authorized evidence may be selected without modifying the frozen delivered report.');
 assert.equal((await api({action:'evidenceSelection',orderId:'order-a',reference:'QA-A',actor:'supervisor'},env.CX_CLIENT_PUBLISH_TOKEN)).status,200);
 const exposed=await(await api(null,'a'.repeat(64))).json();
-assert.deepEqual(exposed.reports[0].evidence,[{id:file.id,name:'Documento compartido',mimeType:file.mimeType,size:5}]);
+assert.deepEqual(exposed.reports[0].areas[0].results[0].evidence,[{id:file.id,name:'Documento compartido',mimeType:file.mimeType,size:5}]);
 assert.equal(JSON.stringify(exposed).includes(file.grant),false,'Source access grants never reach the browser.');
 const originalFetch=globalThis.fetch;let fetched=0;
 globalThis.fetch=async(url,options)=>{fetched++;assert.equal(url.origin,'https://cx-review-audit.higgsfield.app');assert.equal(options.headers.authorization,'Bearer '+env.CX_CLIENT_PUBLISH_TOKEN);assert.equal(options.headers['x-cx-evidence-grant'],file.grant);assert.equal(url.searchParams.get('id'),file.id);return new Response('%PDF-',{headers:{'content-type':'application/pdf','content-length':'5'}});};
