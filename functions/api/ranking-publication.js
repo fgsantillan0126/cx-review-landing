@@ -6,6 +6,10 @@ export async function onRequest({request,env}){
  if(!manager&&!audit)return reply({error:'Acceso no autorizado.'},401);
  const db=env.CXR_COMMERCE_DB;
  if(manager&&request.method==='GET'){
+  if(new URL(request.url).searchParams.get('view')==='states'){
+   const states=await db.prepare("SELECT id,CASE WHEN EXISTS(SELECT 1 FROM ranking_publications newer WHERE newer.host=r.host AND (newer.approved_at,newer.id)>(r.approved_at,r.id)) THEN 'superseded' ELSE state END AS state FROM ranking_publications r").all();
+   return reply({states:states.results});
+  }
   const [entries,history,contacts]=await Promise.all([
    db.prepare("SELECT id,name,url,approved_at,score,state,version FROM ranking_publications r WHERE NOT EXISTS(SELECT 1 FROM ranking_publications newer WHERE newer.host=r.host AND (newer.approved_at,newer.id)>(r.approved_at,r.id)) ORDER BY approved_at DESC,id").all(),
    db.prepare("SELECT entry_id,state,actor,occurred_at FROM ranking_publication_events ORDER BY seq DESC LIMIT 200").all(),
