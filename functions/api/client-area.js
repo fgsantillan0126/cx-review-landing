@@ -1,4 +1,4 @@
-import {auditReference,scopedGrant,clientDocument} from '../_lib/report-identity.js';
+import {auditReference,scopedGrant,clientDocument,reportCode} from '../_lib/report-identity.js';
 import {clientResults} from '../_lib/client-results.js';
 import {normalizeEvidence,listClientEvidence,serveClientEvidence} from '../_lib/client-evidence.js';
 const headers={'cache-control':'private, no-store','x-robots-tag':'noindex, nofollow, noarchive','referrer-policy':'no-referrer','x-content-type-options':'nosniff'};
@@ -42,6 +42,8 @@ export async function onRequest({request,env}){
     "SELECT 1 FROM web_contract_requests WHERE id=? AND payment_id IS NOT NULL AND status IN ('approved','paid_review') AND lower(trim(json_extract(request_json,'$.requesterEmail')))=?"
   ).bind(purchaseId,email).first();
   if(!recipient){
+   const webOrder=await env.CXR_COMMERCE_DB.prepare('SELECT 1 FROM web_contract_requests WHERE id=?').bind(purchaseId).first();
+   if(webOrder)return denied();
    const recorded=await db.prepare('SELECT 1 FROM client_report_recipients WHERE order_id=? AND email=?').bind(access.order_id,email).first();
    if(!recorded)return denied();
   }
@@ -92,6 +94,8 @@ export async function onRequest({request,env}){
  if(body.action==='release'&&release){
   const clientId=text(body.clientId,80),tokenHash=text(body.tokenHash,64),reference=text(body.reference,80);
   if(!clientId||!reference||!tokenHash||!/^[a-f0-9]{64}$/.test(tokenHash))return reply({error:'Entrega inválida.'},400);
+  const email=typeof body.email==='string'?body.email.trim().toLowerCase():'';
+  if(body.email!==undefined&&(email.length>160||!/^\S+@\S+\.\S+$/.test(email)))return reply({error:'Correo de entrega inválido.'},400);
   let source=null;
   if(body.sourceDigest){
    source=await db.prepare('SELECT content_json,executive_html FROM client_reports WHERE order_id=? AND reference=?').bind(orderId,reference).first();
@@ -101,8 +105,12 @@ export async function onRequest({request,env}){
    db.prepare("UPDATE client_reports SET client_id=?,released_at=COALESCE(released_at,CURRENT_TIMESTAMP),released_by=? WHERE order_id=? AND reference=? AND (client_id IS NULL OR client_id=?) AND (? IS NULL OR (content_json=? AND executive_html=?))").bind(clientId,actor,orderId,reference,clientId,source?1:null,source?.content_json||null,source?.executive_html||null),
    db.prepare("INSERT OR IGNORE INTO client_access(token_hash,client_id,expires_at,created_by) SELECT ?,?,datetime('now','+90 days'),? WHERE changes()=1").bind(tokenHash,clientId,actor),
    db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) SELECT ?,?,'released',? WHERE changes()=1").bind(crypto.randomUUID(),orderId,actor),
-   db.prepare("UPDATE client_report_keys SET nonce=CASE WHEN grant_hash IS NOT NULL AND grant_hash<>? THEN lower(hex(randomblob(16))) ELSE nonce END,grant_hash=? WHERE order_id=? AND EXISTS(SELECT 1 FROM client_reports r JOIN client_access a ON a.client_id=r.client_id WHERE r.order_id=? AND r.reference=? AND r.client_id=? AND r.released_at IS NOT NULL AND a.token_hash=? AND a.revoked_at IS NULL AND (? IS NULL OR (r.content_json=? AND r.executive_html=?)))").bind(tokenHash,tokenHash,orderId,orderId,reference,clientId,tokenHash,source?1:null,source?.content_json||null,source?.executive_html||null)]);
-  return result[0].meta.changes?reply({ok:true}):reply({error:'Audit debe preparar el informe aprobado antes de habilitar la zona del cliente.'},409);
+   db.prepare("UPDATE client_report_keys SET nonce=CASE WHEN grant_hash IS NOT NULL AND grant_hash<>? THEN lower(hex(randomblob(16))) ELSE nonce END,grant_hash=? WHERE order_id=? AND EXISTS(SELECT 1 FROM client_reports r JOIN client_access a ON a.client_id=r.client_id WHERE r.order_id=? AND r.reference=? AND r.client_id=? AND r.released_at IS NOT NULL AND a.token_hash=? AND a.revoked_at IS NULL AND (? IS NULL OR (r.content_json=? AND r.executive_html=?)))").bind(tokenHash,tokenHash,orderId,orderId,reference,clientId,tokenHash,source?1:null,source?.content_json||null,source?.executive_html||null),
+   ...(email?[db.prepare('INSERT INTO client_report_recipients(order_id,email,recorded_by) SELECT order_id,?,? FROM client_report_keys WHERE order_id=? AND grant_hash=? ON CONFLICT(order_id) DO UPDATE SET email=excluded.email,recorded_by=excluded.recorded_by,recorded_at=CURRENT_TIMESTAMP').bind(email,actor,orderId,tokenHash)]:[])]);
+  if(!result[0].meta.changes)return reply({error:'Audit debe preparar el informe aprobado antes de habilitar la zona del cliente.'},409);
+  const identity=await db.prepare('SELECT nonce FROM client_report_keys WHERE order_id=? AND grant_hash=?').bind(orderId,tokenHash).first();
+  if(!identity)return reply({error:'No se pudo vincular la clave al informe.'},409);
+  return reply({ok:true,code:await reportCode(env,identity.nonce)});
  }
  if(body.action==='revoke'&&release&&text(body.tokenHash,64)){
   await db.batch([db.prepare('UPDATE client_access SET revoked_at=CURRENT_TIMESTAMP WHERE token_hash=? AND client_id=? AND revoked_at IS NULL').bind(body.tokenHash,body.clientId),db.prepare("INSERT INTO client_area_history(id,order_id,action,actor) SELECT ?,?,'access_revoked',? WHERE changes()=1").bind(crypto.randomUUID(),orderId,actor)]);return reply({ok:true});

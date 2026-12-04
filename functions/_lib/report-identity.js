@@ -6,7 +6,7 @@ export function auditReference(report,html){
  return typeof candidate==='string' && /^AUD-[\w-]{1,70}$/i.test(candidate)?candidate:null;
 }
 
-async function reportCode(env,nonce){
+export async function reportCode(env,nonce){
  const enc=new TextEncoder();
  const key=await crypto.subtle.importKey('raw',enc.encode(env.CX_CLIENT_RELEASE_TOKEN),{name:'HMAC',hash:'SHA-256'},false,['sign']);
  const signature=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode('cx-report:'+nonce)));
