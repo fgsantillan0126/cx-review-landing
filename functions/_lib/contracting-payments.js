@@ -11,6 +11,7 @@ export async function recordVerifiedPayment(env,id,expectedOrderId,deadline){
  let reportPurchase=false;
  if(!order){order=await db.prepare('SELECT * FROM web_report_purchases WHERE id=?').bind(String(payment.external_reference||'')).first();reportPurchase=!!order;}
  if(!order)return {ok:true,unmatched:true};
+ if(!reportPurchase&&JSON.parse(order.plan_snapshot||'{}').recurring===true)return {ok:true,pending:true};
  if((expectedOrderId&&order.id!==expectedOrderId)||String(payment.id)!==id||payment.currency_id!=='ARS'||!Number.isFinite(payment.transaction_amount)||Math.round(payment.transaction_amount*100)!==order.initial_minor)return {error:'El pago no coincide con la solicitud.',status:409};
  if(env.CXR_WORKSPACE_MODE!=='production'&&payment.live_mode!==false){const parties=await verifiedTestParties(env,payment,deadline);if(!parties.verified)return {error:'El entorno de desarrollo solo acepta pagos de prueba con ambas cuentas verificadas.',status:parties.reason==='provider_unavailable'?503:409,testVerification:parties};}
  if(payment.status!=='approved')return {ok:true,pending:true};

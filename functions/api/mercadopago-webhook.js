@@ -1,5 +1,6 @@
 import {onRequestPost as receiveWebPayment} from './contracting-webhook.js';
 import {digest} from './client-area.js';
+import {provider,firstInstallment,monthOf,planId} from '../_lib/subscriptions.js';
 const managerOrders='https://cx-manager-interno.higgsfield.app/api/mercadopago/orders-webhook';
 const json=(data,status)=>Response.json(data,{status,headers:{'cache-control':'no-store','x-robots-tag':'noindex, nofollow, noarchive'}});
 export async function onRequestPost(context){
@@ -27,6 +28,25 @@ export async function onRequestPost(context){
   // authentication and durable receipt. They never update financial records.
   try{
    await env.CXR_COMMERCE_DB.prepare('INSERT INTO web_notification_receipts(delivery_key,topic,resource_id,provider_request_id,provider_timestamp) VALUES(?,?,?,?,?) ON CONFLICT(delivery_key) DO UPDATE SET attempts=attempts+1,last_seen_at=CURRENT_TIMESTAMP').bind(await digest([type,id,requestId,ts].join('\n')),type,id,requestId,ts).run();
+   if(type==='subscription_preapproval' && body.type!=='test' && env.MP_ACCESS_TOKEN){
+    const sub=await provider(env,'/preapproval/'+encodeURIComponent(id));
+    const order=await env.CXR_COMMERCE_DB.prepare("SELECT * FROM web_contract_requests WHERE id=? AND preference_id='creating'").bind(String(sub.external_reference||'')).first();
+    if(order && JSON.parse(order.plan_snapshot).recurring===true && sub.id===id && sub.preapproval_plan_id===planId(env,order.plan_id)){
+     await env.CXR_COMMERCE_DB.prepare("UPDATE web_contract_requests SET preference_id=?,init_point='/planes/estado/' WHERE id=? AND preference_id='creating'").bind('sub:'+id,order.id).run();
+    }
+   }
+   if(type==='subscription_authorized_payment' && body.type!=='test' && env.MP_ACCESS_TOKEN){
+    const invoice=await provider(env,'/authorized_payments/'+encodeURIComponent(id));
+    const order=await env.CXR_COMMERCE_DB.prepare('SELECT * FROM web_contract_requests WHERE preference_id=?').bind('sub:'+invoice.preapproval_id).first();
+    if(order?.status==='awaiting_payment'){
+     const result=await firstInstallment(env,order,monthOf(invoice.debit_date));
+     return json({ok:true,received:true,applied:result.state==='verified'},200);
+    }
+    if(!order && invoice.external_reference){
+     const pending=await env.CXR_COMMERCE_DB.prepare("SELECT 1 FROM web_contract_requests WHERE id=? AND preference_id='creating'").bind(invoice.external_reference).first();
+     if(pending)return json({error:'Alta en curso.'},503);
+    }
+   }
    return json({ok:true,received:true,applied:false},200);
   }catch{return json({error:'Registro de notificación pendiente.'},503);}
  }
