@@ -41,7 +41,10 @@ export async function onRequest({request,env}){
   const recipient=await env.CXR_COMMERCE_DB.prepare(
     "SELECT 1 FROM web_contract_requests WHERE id=? AND payment_id IS NOT NULL AND status IN ('approved','paid_review') AND lower(trim(json_extract(request_json,'$.requesterEmail')))=?"
   ).bind(purchaseId,email).first();
-  if(!recipient)return denied();
+  if(!recipient){
+   const recorded=await db.prepare('SELECT 1 FROM client_report_recipients WHERE order_id=? AND email=?').bind(access.order_id,email).first();
+   if(!recorded)return denied();
+  }
   if(new URL(request.url).searchParams.has('evidence'))return serveClientEvidence(request,env,db,access.client_id,access.order_id||null);
   const document=new URL(request.url).searchParams.get('document');
   if(document){const row=await db.prepare('SELECT order_id,content_json,executive_html FROM client_reports WHERE reference=? AND client_id=? AND released_at IS NOT NULL AND (? IS NULL OR order_id=?)').bind(document,access.client_id,access.order_id||null,access.order_id||null).first();return row?new Response(await clientDocument(db,env,row,access.order_id?null:hash),{headers:{...headers,'content-type':'text/html; charset=utf-8','content-security-policy':"default-src 'none'; img-src 'self' https://cx-review.com.ar; style-src 'unsafe-inline'; script-src 'none'; base-uri 'none'; form-action 'none'"}}):reply({error:'Informe no disponible.'},404);}

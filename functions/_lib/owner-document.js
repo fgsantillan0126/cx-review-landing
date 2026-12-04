@@ -19,7 +19,7 @@ html{background:#e5eaee}body{margin:0;color:#102e4e;font:15px/1.42 Arial,sans-se
 .sheet{background:white;position:relative;padding:12mm 13mm 19mm;min-height:209.7mm;margin:16px auto;overflow-wrap:anywhere}
 h1,h2,h3,p{margin:0}h1{font-size:39px;line-height:1.05;letter-spacing:-1.4px}h2{font-size:21px;line-height:1.2;margin:18px 0 9px}h3{font-size:15px}p{color:#344d62}
 footer{position:absolute;bottom:6mm;left:13mm;right:13mm;display:flex;align-items:center;gap:10px;border-top:1px solid #cbd6dd;padding-top:7px;font-size:12px}
-footer img{width:22px}footer a{margin-left:auto}a{color:#1158a1;font-weight:bold;text-underline-offset:3px}
+.portal-detail{flex-basis:100%;margin:0;font-size:10px;line-height:1.25}.sheet footer:has(.portal-detail){flex-wrap:wrap;row-gap:4px}footer img{width:22px}footer a{margin-left:auto}a{color:#1158a1;font-weight:bold;text-underline-offset:3px}
 .cover{background:#102e4e;color:white;padding:0;display:grid;grid-template-columns:54% 46%}.cover .photo{width:100%;height:209.7mm;object-fit:cover}
 .covertext{padding:17mm 12mm 30mm 14mm;display:flex;flex-direction:column;align-items:flex-start}
 .brand{width:60mm;max-width:90%}.cover h1{margin:auto 0 8mm;font-size:55px;line-height:1.01;max-width:490px}
@@ -50,7 +50,7 @@ export function renderOwnerDocument(source,delivery={}) {
  const date=formatDay(day),site=siteLabel(delivery.url||source.storeUrl);
  const details='<div class="details"><p>Marca · '+esc(source.storeName)+'</p>'+(site?'<p>Sitio web principal · '+esc(site)+'</p>':'')+(date?'<p>Fecha de auditoría · '+date+'</p>':'')+'</div>';
  const ref=delivery.audit?'Auditoría · '+esc(delivery.audit):'Informe · '+esc(source.reference);
- const footer=i=>'<footer><img alt="CX-Review" src="'+photoRoot+'brand-dark.png"><b>'+ref+'</b>'+(i>2&&i<total?(site?'<span>'+esc(site)+'</span>':'')+(date?'<span>'+date+'</span>':''):'')+'<a href="https://cx-review.com.ar/contacto/">Contactar a CX-Review</a><span>'+i+' / '+total+'</span></footer>';
+ const footer=i=>'<footer><img alt="CX-Review" src="'+photoRoot+'brand-dark.png"><b>'+ref+'</b>'+(i>2&&i<total?(site?'<span>'+esc(site)+'</span>':'')+(date?'<span>'+date+'</span>':''):'')+'<a href="https://cx-review.com.ar/contacto/">Contactar a CX-Review</a><span>'+i+' / '+total+'</span>'+(delivery.code?'<p class="portal-detail">Podrás ver el detalle completo de cada punto junto con el hallazgo y evidencia en la Zona de Clientes</p>':'')+'</footer>';
  const page=(content,i,cls='')=>'<section class="sheet '+cls+'">'+content+footer(i)+'</section>';
  const cover=page('<div class="covertext"><img class="brand" alt="CX-Review" src="'+photoRoot+'brand-light.png"><h1>Auditoría de comercio electrónico</h1><h2>'+esc(source.storeName)+'</h2><p class="meta">'+esc(site)+'</p></div>'+photo('cover'),1,'cover');
  const priorities=areas.flatMap(a=>a.points.filter(p=>p.level<5).map(p=>({...p,areaName:areaNames[a.key]}))).sort((a,b)=>Number(b.critical)-Number(a.critical)||a.level-b.level||a.number-b.number).slice(0,3);

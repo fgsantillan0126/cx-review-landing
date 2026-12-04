@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';import fs from 'node:fs';import {Databas
 const sql=new DatabaseSync(':memory:');sql.exec(fs.readFileSync(new URL('../migrations/client-area-001.sql',import.meta.url),'utf8'));
 sql.exec(fs.readFileSync(new URL('../migrations/client-area-002-evidence.sql',import.meta.url),'utf8'));
 sql.exec(fs.readFileSync(new URL('../migrations/client-area-003-report-keys.sql',import.meta.url),'utf8'));
+sql.exec(fs.readFileSync(new URL('../migrations/client-area-005-recipients.sql',import.meta.url),'utf8'));
 const db={prepare(q){return {args:[],bind(...args){return {...this,args}},async first(){return sql.prepare(q).get(...this.args)||null},async all(){return {results:sql.prepare(q).all(...this.args)}},async run(){return {meta:sql.prepare(q).run(...this.args)}}}},async batch(ss){sql.exec('BEGIN');try{const out=[];for(const s of ss)out.push(await s.run());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}};
 sql.exec("CREATE TABLE web_contract_requests(id TEXT PRIMARY KEY,payment_id TEXT,status TEXT,request_json TEXT);");
 for(const id of ['order-a','order-b'])sql.prepare("INSERT INTO web_contract_requests VALUES(?, 'test-payment','approved',?)").run(id,JSON.stringify({requesterEmail:'cliente@example.invalid',billingEmail:'factura@example.invalid'}));
@@ -48,6 +49,11 @@ for(const candidate of [code,'a'.repeat(64)]){
 assert.match(doc,/AUD-20261201-FIXTURE1/);
 assert.equal((await api(null,code)).status,200);
 assert.equal((await api(null,code,'?document=OTHER')).status,404);
+assert.equal((doc.match(/<p class="portal-detail">/g)||[]).length,(doc.match(/<footer>/g)||[]).length);
+sql.prepare("INSERT INTO client_report_recipients(order_id,email,recorded_by) VALUES('order-a',?,'operator')").run('manual@example.invalid');
+assert.equal((await api(null,code,'','manual@example.invalid')).status,200);
+assert.equal((await api(null,code,'','wrong@example.invalid')).status,401);
+sql.exec("DELETE FROM client_report_recipients");
 const file={id:'aaaaaaaa-1111-4444-8888-aaaaaaaaaaaa',controlId:'ID0',name:'QA.pdf',mimeType:'application/pdf',size:5,grant:'c'.repeat(64)};
 const share={action:'prepareEvidence',orderId:'order-a',reference:'QA-A',actor:'supervisor',files:[file]};
 assert.equal((await api(share,env.CX_CLIENT_RELEASE_TOKEN)).status,403);
