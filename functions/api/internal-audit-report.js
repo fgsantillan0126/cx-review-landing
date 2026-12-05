@@ -11,7 +11,7 @@ export async function onRequest({request,env}){
   const bytes=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode('cx-manager-approved-report/v1/'+id+'/'+time)));
   const proof=time+'.'+Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
   try{
-    const result=await fetch('https://cx-review-audit.higgsfield.app/api?action=managerApprovedReport&auditId='+id,{headers:{'x-report-proof':proof},redirect:'error',signal:AbortSignal.timeout(12000)});
+    const result=await fetch('https://cx-review-audit.higgsfield.app/api?action=managerApprovedReport&auditId='+id,{headers:{'x-report-proof':proof},redirect:'manual'});
     if(!result.ok||!result.headers.get('content-type')?.startsWith('text/html'))return fail('Informe no disponible en Audit.',result.status===409?409:502);
     return new Response(result.body,{headers:{'content-type':'text/html; charset=utf-8','cache-control':'private, no-store','x-audit-reference':result.headers.get('x-audit-reference')||id,'x-robots-tag':'noindex, nofollow'}});
   }catch{return fail('Conexión con Audit no disponible.',503)}
