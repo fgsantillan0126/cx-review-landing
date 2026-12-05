@@ -1,4 +1,4 @@
-const format=new Intl.NumberFormat('es-AR',{minimumFractionDigits:1,maximumFractionDigits:1});
+const format=new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const search=document.querySelector('#store-search'),status=document.querySelector('#ranking-status'),results=document.querySelector('#ranking-results');
 const node=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text,...(cls?{className:cls}:{})});
 function lockedRow(position){

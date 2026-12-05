@@ -7,10 +7,10 @@ const tracking=params.has('access');if(tracking)history.replaceState(null,'',loc
 async function load(){try{
  const r=await fetch('/api/report-purchase'+(tracking?'?access=1':'?report='+encodeURIComponent(report||'')),{cache:'no-store',headers:tracking?{authorization:'Bearer '+access}:{}}),d=await r.json();if(!r.ok)throw Error(d.error);
  if(tracking){$('tracking').hidden=false;if(d.status!=='paid'){$('status').textContent=d.verification?.state==='review'?'El pago requiere revisión. No vuelvas a pagar.':'Estamos verificando el pago. No vuelvas a pagar; actualizá el estado en unos instantes.';return;}
-  $('status').textContent='Acceso habilitado.';$('unlocked').hidden=false;$('title').textContent=d.report.storeName;$('description').textContent=d.report.score.toLocaleString('es-AR')+' / 100';$('summary').textContent=d.report.summary;$('points').replaceChildren();
+  $('status').textContent='Acceso habilitado.';$('unlocked').hidden=false;$('title').textContent=d.report.storeName;$('description').textContent=d.report.score.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+' / 100';$('summary').textContent=d.report.summary;$('points').replaceChildren();
   for(const f of d.report.findings){const article=node('article','');article.append(node('strong',f.priority),node('p',f.evaluation));if(f.location)article.append(node('p',f.location));if(f.impact)article.append(node('p',f.impact));article.append(node('h3','Acción recomendada'),node('p',f.action));$('points').append(article);}return;
  }
- $('title').textContent=d.store.name;$('description').textContent=d.store.url+' · '+d.store.score.toLocaleString('es-AR')+'/100 · Evaluación del '+d.store.date.split('-').reverse().join('/');
+ $('title').textContent=d.store.name;$('description').textContent=d.store.url+' · '+d.store.score.toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2})+'/100 · Evaluación del '+d.store.date.split('-').reverse().join('/');
  if(d.reportAvailable===false){$('status').textContent='El informe completo todavía no está disponible.';return;}
  $('price').textContent='$80.000 · pago único';$('purchase').hidden=false;enabled=d.checkoutEnabled;$('pay').disabled=!enabled;
  $('status').textContent=enabled?(d.testMode?'PRUEBA DE DESARROLLO · Solo cuentas y tarjetas TEST. Sin contratación real.':'El pago desbloquea el informe completo de esta evaluación.'):'Podés preparar tus datos. El pago online todavía no está habilitado.';

@@ -1,7 +1,7 @@
 import {gauge} from '/assets/report-charts.js';
 const names={compliance:'Compliance y Cumplimiento',cx:'Customer Experience',commercial:'Calidad Comercial',operations:'Operaciones E-commerce',technology:'Tecnología y Performance'};
 const $=id=>document.getElementById(id),node=(tag,text,cls)=>Object.assign(document.createElement(tag),{textContent:text,...(cls?{className:cls}:{})});
-const format=new Intl.NumberFormat('es-AR',{maximumFractionDigits:1,minimumFractionDigits:1});
+const format=new Intl.NumberFormat('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 let email='',token='',reports=[],selected=null;
 const evidenceUrls=new Set();
 function clearEvidence(){for(const url of evidenceUrls)URL.revokeObjectURL(url);evidenceUrls.clear();}

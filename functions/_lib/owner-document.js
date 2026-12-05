@@ -4,7 +4,7 @@ import {areaNames} from './owner-report.js';
 const photoRoot = 'https://cx-review.com.ar/assets/report-photography/';
 import {sections} from './report-sections.js';
 const esc = x => String(x ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = x => Number(x).toLocaleString('es-AR',{maximumFractionDigits:1});
+const fmt = x => Number(x).toLocaleString('es-AR',{minimumFractionDigits:2,maximumFractionDigits:2});
 const critical = p => p.level === 1 || (p.level === 2 && /^(alto|alta|cr[ií]tic[oa])$/i.test(p.severity));
 const photo = key => '<img class="photo" alt="" src="'+photoRoot+key+'.jpg">';
 function concise(s,max=180) {
