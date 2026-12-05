@@ -26,6 +26,6 @@ test('Los indicadores respetan los extremos y la evolución usa solo observacion
  assert.equal(trend('cx',83,'2026-12-01',[]),'');
  const history=[{day:'2026-11-01',areas:[{key:'cx',score:72}]},{day:'2026-12-02',areas:[{key:'cx',score:99}]}];
  const line=trend('cx',83,'2026-12-01',history);
- assert.match(line,/72\/100/);assert.match(line,/83\/100/);assert.doesNotMatch(line,/99\/100/);
+ assert.match(line,/72,00\/100/);assert.match(line,/83,00\/100/);assert.doesNotMatch(line,/99,00\/100/);
  assert.equal(trend('operations',80,'2026-12-01',history),'');
 });
